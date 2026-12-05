@@ -1,0 +1,135 @@
+/* ==========================================================================
+ * PLANTILLA «launcher-bardock» · adapter.js  (DEMO)
+ * --------------------------------------------------------------------------
+ * Puente entre el launcher y el motor del juego. ESTE ARCHIVO ES UNA DEMO:
+ * dibuja una escena de prueba que responde al mando para comprobar la
+ * plantilla. En un port real se reescribe entero para llamar al motor
+ * (WASM/Emscripten, emulador JS, etc.).
+ *
+ * ─── NOTAS PARA CLAUDE: INTERFAZ window.WebPortEngine ─────────────────────
+ * OBLIGATORIAS
+ *   load({ onStatus })      Promise. Descarga/compila motor y datos. Puede
+ *                           llamar onStatus('Cargando… 40 %'). Al resolver se
+ *                           habilita el botón Jugar.
+ *   start(options, canvas)  Promise. Arranca el juego en `canvas` con las
+ *                           opciones del launcher ({ stage, autoload, speed,
+ *                           turbo, … } según los data-option del HTML).
+ *                           Debe resolver cuando el primer frame está listo.
+ *   pause(bool)             Pausa/reanuda (menú, editores y diálogos abiertos).
+ *   setInput(state)         Estado del mando: { up, down, left, right, a, b,
+ *                           start, … : boolean } con los ids de las acciones
+ *                           «hold» de gamepad-config.js. Tradúcelo al formato
+ *                           del motor (máscara de bits, joypad, etc.).
+ *   reset()                 Promise. Reinicia la partida.
+ * OPCIONALES (si faltan, la interfaz se adapta)
+ *   saveState() / loadState() → Promise (loadState puede devolver false)
+ *   hasState()              → Promise<boolean> (habilita «Cargar»)
+ *   setDisplayMode('fit' | 'stretch')
+ *   onAction(id)            Acciones «press» que no son menu/save/load.
+ *
+ * Ejemplo real (Metal Slug Web, motor Emscripten):
+ *   load:    engine = await createMetalSlug({ canvas, getPreloadedPackage… })
+ *   start:   engine._web_options(stage, doubleJump); engine.callMain([...])
+ *            y esperar engine._web_is_ready()
+ *   pause:   engine._web_pause(bool)
+ *   setInput: máscara  up=1 down=2 left=4 right=8 fire=16 jump=32 …
+ *            → engine._web_input(mask)
+ *   reset:   engine._web_reset()
+ *   Moneda/Start se mandan como pulsos de 150 ms para que un toque siempre
+ *   llegue al juego (ver app.mjs → pulse()).
+ * ========================================================================== */
+(function () {
+    'use strict';
+    const W = 320;
+    const H = 240; // 4:3, igual que --game-aspect por defecto en launcher.css
+    const SAVE_KEY = 'webport.demo.state';
+    let ctx = null;
+    let input = {};
+    let paused = false;
+    let options = {};
+    let player = null;
+    let t = 0;
+
+    function fresh() {
+        player = { x: W / 2, y: H - 40, vy: 0, color: 0 };
+    }
+
+    function step() {
+        requestAnimationFrame(step);
+        if (!ctx) return;
+        if (!paused) {
+            t++;
+            const speed = 2 * (Number(options.speed) || 1);
+            if (input.left) player.x -= speed;
+            if (input.right) player.x += speed;
+            player.x = Math.max(12, Math.min(W - 12, player.x));
+            const ground = H - 40;
+            if (input.a && player.y >= ground) player.vy = -6;
+            player.vy += 0.35;
+            player.y = Math.min(ground, player.y + player.vy);
+            if (input.b) player.color = (player.color + 1) % 360;
+        }
+        draw();
+    }
+
+    function draw() {
+        // Cielo con franjas que se desplazan (para ver que el juego corre).
+        ctx.fillStyle = '#10121c';
+        ctx.fillRect(0, 0, W, H);
+        for (let i = 0; i < 12; i++) {
+            ctx.fillStyle = i % 2 ? '#171a28' : '#1d2133';
+            ctx.fillRect(((i * 40 - t) % (W + 40) + W + 40) % (W + 40) - 40, 0, 20, H - 28);
+        }
+        ctx.fillStyle = '#2a3048';
+        ctx.fillRect(0, H - 28, W, 28);
+        // Jugador.
+        ctx.fillStyle = `hsl(${player.color + 220} 80% 65%)`;
+        ctx.fillRect(Math.round(player.x - 10), Math.round(player.y - 24), 20, 24);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(Math.round(player.x + 2), Math.round(player.y - 20), 4, 4);
+        // HUD con las entradas activas.
+        ctx.font = '10px monospace';
+        ctx.fillStyle = '#c0cbff';
+        ctx.fillText('DEMO · adapter.js', 8, 14);
+        const on = Object.keys(input).filter((k) => input[k]);
+        ctx.fillStyle = '#eef0f6';
+        ctx.fillText('Entrada: ' + (on.join(' ') || '—'), 8, 28);
+        ctx.fillText('Opciones: ' + JSON.stringify(options), 8, 42);
+        if (paused) {
+            ctx.fillStyle = 'rgba(0,0,0,.55)';
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 16px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('PAUSA', W / 2, H / 2);
+            ctx.textAlign = 'left';
+        }
+    }
+
+    window.WebPortEngine = {
+        async load({ onStatus }) {
+            onStatus('Cargando juego…');
+            await new Promise((resolve) => setTimeout(resolve, 600)); // simula la descarga
+        },
+        async start(opts, canvas) {
+            options = opts;
+            canvas.width = W;
+            canvas.height = H;
+            ctx = canvas.getContext('2d');
+            fresh();
+            requestAnimationFrame(step);
+        },
+        pause(value) { paused = value; },
+        setInput(state) { input = state; },
+        async reset() { fresh(); },
+        async saveState() { localStorage.setItem(SAVE_KEY, JSON.stringify(player)); },
+        async loadState() {
+            const saved = localStorage.getItem(SAVE_KEY);
+            if (!saved) return false;
+            player = JSON.parse(saved);
+            return true;
+        },
+        async hasState() { return !!localStorage.getItem(SAVE_KEY); },
+        setDisplayMode() { /* el canvas ya se estira por CSS */ },
+    };
+})();

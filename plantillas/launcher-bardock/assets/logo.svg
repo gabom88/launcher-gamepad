@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="552" height="320" viewBox="0 0 552 320">
+  <!-- PLACEHOLDER: sustituir por el logo real del juego (PNG/SVG transparente, proporción ~1.7:1). -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6ebff"/><stop offset="1" stop-color="#8fa2ff"/></linearGradient>
+  </defs>
+  <g font-family="Impact, 'Arial Black', sans-serif" text-anchor="middle" font-style="italic">
+    <text x="276" y="150" font-size="104" fill="#0d1030" stroke="#0d1030" stroke-width="22" stroke-linejoin="round">TU JUEGO</text>
+    <text x="276" y="150" font-size="104" fill="url(#g)">TU JUEGO</text>
+    <text x="276" y="250" font-size="64" fill="#0d1030" stroke="#0d1030" stroke-width="14" stroke-linejoin="round">LOGO AQUÍ</text>
+    <text x="276" y="250" font-size="64" fill="#ff6b8b">LOGO AQUÍ</text>
+  </g>
+</svg>

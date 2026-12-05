@@ -1,0 +1,498 @@
+/* ==========================================================================
+ * PLANTILLA «gamepad-gboy» · gamepad.css
+ * --------------------------------------------------------------------------
+ * Estilo del mando táctil de GBoy-JS (cruceta matizada, botones convexos en
+ * hueco ovalado, píldoras inclinadas, botones de goma) + paneles de
+ * configuración (editor, remapeo, captura, ajustes).
+ *
+ * ─── NOTAS PARA CLAUDE ────────────────────────────────────────────────────
+ * - LOS COLORES SON DEL JUEGO: todo color vive en las variables de :root de
+ *   abajo (bloque «PERSONALIZAR»). Ajústalas a la paleta del juego/logo que
+ *   se porta (botones de acción con el color principal del juego, etc.).
+ *   No cambies colores sueltos dentro de las reglas.
+ * - Los paneles (--gp-ui-*) heredan por defecto los tokens del launcher
+ *   (--accent, --text, --card…). Si se usa sin el launcher, toman el
+ *   valor de respaldo indicado.
+ * - Formas, sombras, animaciones y medidas: conservarlas (son el «estilo
+ *   GBoy-JS» que se quiere reutilizar).
+ * ========================================================================== */
+
+:root {
+    /* ── PERSONALIZAR: colores del mando según el juego ─────────────────── */
+    /* Botones de acción redondos (A / B …) — en GBoy-JS granate DMG. */
+    --gp-ab: #b01d58;
+    --gp-ab-hi: #c93f74;
+    --gp-ab-lo: #8a1544;
+    --gp-ab-side: #6a0f33;
+    /* Píldoras Start / Select y botones pequeños de goma. */
+    --gp-pill: #5c5d66;
+    --gp-pill-hi: #72737d;
+    --gp-pill-lo: #3e3f47;
+    --gp-pill-text: #f2f2f5;
+    /* Cruceta (gris mate). */
+    --gp-dpad-hi: #535359;
+    --gp-dpad: #46464c;
+    --gp-dpad-lo: #3a3a3f;
+    --gp-dpad-wall-hi: #55555b;
+    --gp-dpad-wall: #2c2c30;
+    --gp-dpad-wall-lo: #111113;
+    --gp-dpad-arrow: #3c3c41;
+    --gp-dpad-lit: #c9c8cf;
+    /* Huecos y texto «serigrafiado» bajo los botones. */
+    --gp-well: rgba(0, 0, 0, .28);
+    --gp-well-light: rgba(255, 255, 255, .08);
+    --gp-label: rgba(255, 255, 255, .78);
+
+    /* ── Paneles: heredan del launcher si existe ────────────────────────── */
+    --gp-ui-bg: var(--card, #1f2128);
+    --gp-ui-bg-2: var(--card-2, #2a2d36);
+    --gp-ui-glass: color-mix(in srgb, var(--gp-ui-bg) 94%, transparent);
+    --gp-ui-line: var(--line-2, #353946);
+    --gp-ui-text: var(--text, #eceef3);
+    --gp-ui-muted: var(--muted, #9aa0ad);
+    --gp-ui-accent: var(--accent, #8bac0f);
+    --gp-ui-on-accent: var(--accent-text, #0f1a00);
+    --gp-ui-toggle-off: #4a4f5c;
+    --gp-ui-radius: 14px;
+}
+
+/* ---------------------------------------------------------------- capa */
+.gp-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.gp-layer[hidden] { display: none; }
+/* Sin controles visibles (escritorio) la capa deja pasar los clics. */
+.gp-layer.gp-off { pointer-events: none; }
+
+.gp-ctrl {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transition: opacity .15s;
+    will-change: transform;
+}
+.gp-ctrl.hidden { display: none; }
+.gp-ctrl em,
+.gp-ctrl span { pointer-events: none; }
+
+/* Texto «impreso en la carcasa» (en la DMG: azul marino en cursiva). */
+.gp-ctrl em {
+    font: italic 700 1em/1 "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: .08em;
+    color: var(--gp-label);
+    white-space: nowrap;
+}
+
+/* ---- Cruceta modelo B: el SVG tiene los 9 estados; solo se ve el actual ---- */
+.gp-dpad svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.gp-dpad .st { display: none; }
+.gp-dpad[data-st="rest"] .st-rest,
+.gp-dpad[data-st="up"] .st-up,
+.gp-dpad[data-st="down"] .st-down,
+.gp-dpad[data-st="left"] .st-left,
+.gp-dpad[data-st="right"] .st-right,
+.gp-dpad[data-st="ul"] .st-ul,
+.gp-dpad[data-st="ur"] .st-ur,
+.gp-dpad[data-st="dl"] .st-dl,
+.gp-dpad[data-st="dr"] .st-dr { display: inline; }
+
+/* ---- Hueco ovalado inclinado detrás de A/B ---- */
+.gp-well {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 999px;
+    background: var(--gp-well);
+    box-shadow:
+        inset 0 3px 4px rgba(0, 0, 0, .22),
+        inset 0 -1px 1px var(--gp-well-light),
+        0 1px 0 var(--gp-well-light);
+    pointer-events: none;
+    transform-origin: center;
+}
+.gp-well[hidden] { display: none; }
+
+/* ---- Botones redondos: convexos mate ---- */
+.gp-face .face,
+.gp-mini .face {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .045s, box-shadow .045s, filter .045s;
+}
+.gp-face .face {
+    background:
+        radial-gradient(70% 45% at 50% 22%, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 70%),
+        linear-gradient(180deg, var(--gp-ab-hi) 0%, var(--gp-ab) 38%, var(--gp-ab) 70%, var(--gp-ab-lo) 100%);
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, .3),
+        inset 0 -2px 3px rgba(0, 0, 0, .22),
+        0 3px 0 var(--gp-ab-side),
+        0 5px 6px rgba(0, 0, 0, .28);
+}
+.gp-face.pressed .face {
+    transform: translateY(3px);
+    filter: brightness(.9);
+    box-shadow:
+        inset 0 1px 2px rgba(0, 0, 0, .25),
+        inset 0 -1px 2px rgba(0, 0, 0, .15),
+        0 0 0 var(--gp-ab-side),
+        0 1px 2px rgba(0, 0, 0, .3);
+}
+.gp-face em {
+    position: absolute;
+    left: 50%;
+    top: 112%;
+    transform: translateX(-50%);
+    font-size: .58em;
+}
+
+/* ---- Start / Select: píldoras de goma en ranuras, inclinadas ---- */
+.gp-pill .rot {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-25deg);
+}
+.gp-pill .slot {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    top: 14%;
+    height: 42%;
+    border-radius: 999px;
+    background: var(--gp-well);
+    box-shadow: inset 0 2px 3px rgba(0, 0, 0, .25), 0 1px 0 var(--gp-well-light);
+}
+.gp-pill .pill {
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    top: 19%;
+    height: 30%;
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--gp-pill-hi) 0%, var(--gp-pill) 55%, var(--gp-pill-lo) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 0 var(--gp-pill-lo), 0 3px 3px rgba(0, 0, 0, .25);
+    transition: transform .045s, box-shadow .045s;
+}
+.gp-pill.pressed .pill {
+    transform: translateY(2px);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .3), 0 0 0 var(--gp-pill-lo);
+}
+.gp-pill em {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 70%;
+    text-align: center;
+    font-size: .86em;
+}
+
+/* ---- Botones pequeños de goma (turbo, menú, extras) ---- */
+.gp-mini .face {
+    background: linear-gradient(180deg, var(--gp-pill-hi) 0%, var(--gp-pill) 55%, var(--gp-pill-lo) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .25),
+        0 0 0 3px var(--gp-well),
+        0 2px 0 3px rgba(0, 0, 0, .08),
+        0 3px 4px 3px rgba(0, 0, 0, .12);
+    color: var(--gp-pill-text);
+    font-weight: 800;
+}
+.gp-mini span {
+    letter-spacing: -.08em;
+    font-size: .8em;
+}
+.gp-mini.pressed .face {
+    transform: translateY(2px);
+    filter: brightness(.88);
+}
+
+/* ---- Vibración iOS: etiqueta transparente unida a un switch oculto ---- */
+.gp-layer label[data-haptic] {
+    position: absolute;
+    inset: -15%;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    pointer-events: none;
+}
+.gp-layer.gp-haptics label[data-haptic] { pointer-events: auto; }
+.gp-layer label[data-haptic] input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    visibility: hidden;
+}
+
+/* ---- Editor de diseño ---- */
+.gp-layer.editing { background: rgba(0, 0, 0, .35); }
+.gp-layer.editing .gp-ctrl {
+    outline: 2px dashed rgba(255, 255, 255, .55);
+    outline-offset: 4px;
+    border-radius: 12px;
+}
+.gp-layer.editing .gp-face,
+.gp-layer.editing .gp-mini { border-radius: 50%; }
+.gp-layer.editing .gp-ctrl.selected { outline: 3px solid var(--gp-ui-accent); }
+.gp-layer.editing .gp-ctrl.disabled { filter: grayscale(1); }
+
+/* ================================================================ paneles */
+.gp-panel {
+    position: fixed;
+    z-index: 40;
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 8px);
+    transform: translateX(-50%) translateY(var(--panel-y, 0px));
+    transition: transform .2s ease;
+    width: min(420px, calc(100% - 16px));
+    max-height: calc(50% - 16px);
+    overflow-y: auto;
+    padding: 12px 14px 0;
+    background: var(--gp-ui-glass);
+    color: var(--gp-ui-text);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--gp-ui-line);
+    border-radius: var(--gp-ui-radius);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+    touch-action: pan-y;
+    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.gp-panel[hidden] { display: none; }
+.gp-panel.dragging { transition: none; }
+@media (orientation: landscape) {
+    .gp-panel {
+        max-height: calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        width: min(380px, 46%);
+    }
+}
+.gp-panel-head {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+}
+.gp-hint { color: var(--gp-ui-muted); font-size: 12px; }
+
+.gp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.gp-chip {
+    padding: 5px 10px;
+    min-height: 0;
+    border-radius: 999px;
+    border: 1px solid var(--gp-ui-line);
+    background: var(--gp-ui-bg-2);
+    color: var(--gp-ui-text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.gp-chip.active {
+    background: var(--gp-ui-accent);
+    border-color: var(--gp-ui-accent);
+    color: var(--gp-ui-on-accent);
+    font-weight: 600;
+}
+
+.gp-grip {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    height: 30px;
+    margin: 8px -14px 0;
+    background: var(--gp-ui-bg);
+    border-top: 1px solid var(--gp-ui-line);
+    cursor: grab;
+    touch-action: none;
+}
+.gp-grip span {
+    width: 44px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--gp-ui-muted);
+}
+
+/* ---- Filas, interruptores y botones de los paneles ---- */
+.gp-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--gp-ui-line);
+    color: var(--gp-ui-text);
+    font-size: .9rem;
+}
+.gp-row.gp-check {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+.gp-row output { color: var(--gp-ui-muted); margin-left: 4px; }
+.gp-row select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--gp-ui-line);
+    background-color: var(--gp-ui-bg-2);
+    color: var(--gp-ui-text);
+    font: inherit;
+    font-size: 16px;
+}
+.gp-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--gp-ui-accent);
+    height: 28px;
+}
+.gp-toggle {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    width: 50px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--gp-ui-toggle-off);
+    position: relative;
+    cursor: pointer;
+    transition: background .2s;
+    margin: 0;
+}
+.gp-toggle::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .2s;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .4);
+}
+.gp-toggle:checked { background: var(--gp-ui-accent); }
+.gp-toggle:checked::after { transform: translateX(20px); }
+.gp-toggle:disabled { opacity: .4; }
+
+.gp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 16px;
+    min-height: 44px;
+    border-radius: 12px;
+    border: 1px solid var(--gp-ui-line);
+    background: var(--gp-ui-bg-2);
+    color: var(--gp-ui-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.gp-btn.gp-block { display: flex; width: 100%; margin: 10px 0 4px; }
+.gp-btn.gp-primary {
+    background: var(--gp-ui-accent);
+    border-color: var(--gp-ui-accent);
+    color: var(--gp-ui-on-accent);
+}
+.gp-btn.gp-ghost { background: transparent; }
+.gp-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+.gp-actions .gp-btn { flex: 1; }
+.gp-note {
+    margin: 0 0 8px;
+    color: var(--gp-ui-muted);
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+/* ---- Remapeo: acción · teclado · mando ---- */
+.gp-map-head,
+.gp-map-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    align-items: center;
+}
+.gp-map-head {
+    padding: 4px 0;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--gp-ui-muted);
+}
+.gp-mapping { display: flex; flex-direction: column; }
+.gp-map-row {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--gp-ui-line);
+}
+.gp-map-name { font-weight: 600; font-size: 14px; color: var(--gp-ui-text); }
+.gp-map-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--gp-ui-line);
+    background: var(--gp-ui-bg-2);
+    color: var(--gp-ui-text);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+.gp-map-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-map-btn i { font-style: normal; }
+
+/* ---- Ventana de captura (pulsa una tecla / botón) ---- */
+.gp-capture {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    max-width: none;
+    overflow: visible;
+}
+.gp-capture::backdrop { background: rgba(0, 0, 0, .65); }
+.gp-capture-box {
+    width: min(360px, calc(100vw - 32px));
+    padding: 20px;
+    border-radius: var(--gp-ui-radius);
+    background: var(--gp-ui-bg);
+    color: var(--gp-ui-text);
+    border: 1px solid var(--gp-ui-line);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    animation: gp-pulse 1.4s ease infinite;
+}
+.gp-capture-box small { color: var(--gp-ui-muted); }
+@keyframes gp-pulse {
+    50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gp-ui-accent) 40%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .gp-capture-box { animation: none; }
+}
