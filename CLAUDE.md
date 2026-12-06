@@ -28,6 +28,7 @@ Frase típica: *«Usa la plantilla launcher-bardock para el launcher y gamepad-g
 4. **Imágenes**: personajes del propio juego (PNG transparente de unos 240×304, pixel-art sin suavizado) en lugar de `assets/player1.svg` y `assets/player2.svg`, el logo en lugar de `assets/logo.svg`, y los iconos `pwa-*.png`.
 5. **Paleta** (obligatorio, los colores no se heredan): edita solo el bloque `PERSONALIZAR` de `launcher.css` y `gamepad.css` siguiendo la tabla de `launcher-bardock/NOTAS.md`. Actualiza `theme-color` y `manifest.webmanifest`.
 6. **Opciones de partida**: cambia los campos de ejemplo por los reales del juego, con los mismos patrones (`select data-seg`, `.toggle-field`, `.mod-item`). Cada uno con `data-option="clave"`. Si el juego no tiene mods, borra `.mods`.
+   - Añade `data-live` **solo** a las opciones que el motor puede cambiar en caliente (velocidad, turbo, filtros…) y aplícalas en `adapter.js → setOption(clave, valor)`. Nunca en opciones de arranque (nivel inicial, cargar partida). Si ninguna lo admite, quita los `data-live` de ejemplo y no implementes `setOption`.
 7. **Controles**: en `gamepad-config.js`, define acciones, controles y diseños según los botones del juego (ver la cabecera del archivo y las recetas de `gamepad-gboy/NOTAS.md`).
 8. **Motor**: reescribe `adapter.js` implementando `window.WebPortEngine` (`load`, `start`, `pause`, `setInput`, `reset` y, si se puede, `saveState`, `loadState`, `hasState`). Traduce `setInput(state)` al formato del motor.
 9. **launcher.js**: cambia solo `CONFIG.storagePrefix`.

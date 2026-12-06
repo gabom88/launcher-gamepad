@@ -11,6 +11,8 @@
  *    (motor) y en gamepad-config.js (controles).
  * 2. Opciones del launcher: cualquier <input>/<select> con data-option="x"
  *    se guarda en localStorage y se pasa en engine.start({ x: valor, … }).
+ *    Con data-live además aparece en el menú de pausa y sus cambios llegan
+ *    en caliente a engine.setOption('x', valor).
  * 3. Funciones opcionales del adaptador: si no existen, la interfaz se
  *    adapta sola (p. ej. sin saveState se oculta «Tu partida»).
  * ========================================================================== */
@@ -98,15 +100,83 @@ for (const input of optionInputs) {
   }
   input.addEventListener('change', () => remember('opt.' + input.dataset.option, input.type === 'checkbox' ? String(input.checked) : input.value));
 }
-document.querySelectorAll('select[data-seg]').forEach(segmented);
+function optionValue(input) {
+  return input.type === 'checkbox' ? input.checked
+    : input.type === 'number' || input.type === 'range' ? Number(input.value) : input.value;
+}
 function collectOptions() {
   const options = {};
-  for (const input of optionInputs) {
-    options[input.dataset.option] = input.type === 'checkbox' ? input.checked
-      : input.type === 'number' || input.type === 'range' ? Number(input.value) : input.value;
-  }
+  for (const input of optionInputs) options[input.dataset.option] = optionValue(input);
   return options;
 }
+
+/* ---- opciones data-live: también se cambian en el menú de pausa ----
+ * Para cada opción del launcher con data-live se crea una copia en la
+ * sección «Ajustes de partida» del menú. Las dos quedan sincronizadas y
+ * cada cambio durante la partida llama a engine.setOption(clave, valor).
+ * Sin engine.setOption en el adaptador no se muestra ninguna copia. */
+function liveLabel(input) {
+  if (input.dataset.liveLabel) return input.dataset.liveLabel;
+  const label = document.getElementById(input.id + '-label');
+  if (label) {
+    // Solo el texto propio de la etiqueta (sin la insignia «Nuevo» ni el icono).
+    const text = [...label.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim();
+    if (text) return text;
+  }
+  const span = input.closest('label')?.querySelector('span');
+  return span ? span.textContent.trim() : input.dataset.option;
+}
+function buildLiveOptions() {
+  const section = document.getElementById('game-settings');
+  const anchor = section.querySelector('h3').nextElementSibling;
+  for (const source of optionInputs.filter((input) => input.hasAttribute('data-live'))) {
+    const name = source.dataset.option;
+    const id = 'live-' + name;
+    let row;
+    let copy;
+    if (source.tagName === 'SELECT') {
+      row = document.createElement('div');
+      row.className = 'switch-row seg-row';
+      const label = document.createElement('span');
+      label.id = id + '-label';
+      label.textContent = liveLabel(source);
+      copy = document.createElement('select');
+      copy.id = id;
+      if (source.hasAttribute('data-seg')) copy.setAttribute('data-seg', '');
+      for (const option of source.options) copy.append(option.cloneNode(true));
+      copy.setAttribute('aria-labelledby', label.id);
+      row.append(label, copy);
+    } else {
+      row = document.createElement('label');
+      row.className = 'switch-row';
+      const label = document.createElement('span');
+      label.textContent = liveLabel(source);
+      copy = document.createElement('input');
+      copy.type = 'checkbox';
+      copy.id = id;
+      copy.setAttribute('role', 'switch');
+      row.append(label, copy);
+    }
+    section.insertBefore(row, anchor);
+    const read = (input) => (input.type === 'checkbox' ? input.checked : input.value);
+    const write = (input, value) => { if (input.type === 'checkbox') input.checked = value; else input.value = value; };
+    write(copy, read(source));
+    // Launcher → menú y menú → launcher (el «change» del original lo guarda).
+    source.addEventListener('change', () => {
+      write(copy, read(source));
+      applyLive(source);
+    });
+    copy.addEventListener('change', () => {
+      write(source, read(copy));
+      source.dispatchEvent(new Event('change'));
+    });
+  }
+}
+function applyLive(source) {
+  if (running && has('setOption')) engine.setOption(source.dataset.option, optionValue(source));
+}
+if (typeof window.WebPortEngine?.setOption === 'function') buildLiveOptions();
+document.querySelectorAll('select[data-seg]').forEach(segmented);
 
 const canvas = $('canvas');
 const play = $('play');

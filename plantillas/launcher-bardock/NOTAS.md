@@ -52,7 +52,20 @@ La franja diagonal superior (`body:not(.playing)::before`) era una cinta de peli
 ## Interfaz del motor (`adapter.js`)
 
 Obligatorias: `load({onStatus})`, `start(options, canvas)`, `pause(bool)`, `setInput(state)` y `reset()`.
-Opcionales: `saveState()`, `loadState()`, `hasState()`, `setDisplayMode(mode)` y `onAction(id)`.
+Opcionales: `saveState()`, `loadState()`, `hasState()`, `setDisplayMode(mode)`, `onAction(id)` y `setOption(clave, valor)`.
+
+## Opciones de partida: `data-option` y `data-live`
+
+| Atributo | Efecto |
+| --- | --- |
+| `data-option="clave"` | Se recuerda en el navegador y llega a `engine.start({ clave: valor })` al pulsar Jugar |
+| `data-live` | Además se copia al menú de pausa («Ajustes de partida»), sincronizada con el launcher, y cada cambio llama a `engine.setOption('clave', valor)` |
+| `data-live-label="Texto"` | Nombre en el menú de pausa (por defecto, el de la etiqueta del launcher) |
+
+- Funciona con `<select>` (también `data-seg`) y con interruptores `checkbox`.
+- Los checkbox llegan como `true`/`false` y los selects como texto.
+- Si el adaptador no tiene `setOption`, no se muestra ninguna copia en pausa.
+- Pon `data-live` solo en opciones que el motor pueda aplicar en caliente. Las de arranque (nivel inicial, continuar partida) nunca lo llevan.
 
 `options` contiene un valor por cada `data-option` del HTML. `state` contiene un booleano por cada acción «hold» de `gamepad-config.js`. Encontrarás un ejemplo de Metal Slug en los comentarios de `adapter.js`.
 

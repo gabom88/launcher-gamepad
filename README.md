@@ -155,6 +155,22 @@ Sustituye los campos de ejemplo por los reales. Hay tres patrones:
 
 Todo lo que tenga `data-option` **se recuerda solo** y llega al motor en `engine.start(options)`.
 
+**Opciones que se cambian durante la partida (`data-live`).** Si el motor puede aplicar una opción en caliente, añade `data-live`:
+
+```html
+<select id="speed" data-seg data-option="speed" data-live>…</select>
+```
+
+La opción aparece automáticamente en el menú de pausa, dentro de «Ajustes de partida», sincronizada con el launcher. Cada cambio llama a `engine.setOption('speed', valor)`. Úsalo con velocidad, turbo o filtros, pero **no** con opciones de arranque como el nivel inicial. `data-live-label="Texto"` cambia el nombre que se muestra en el menú.
+
+| Atributo | Efecto |
+| --- | --- |
+| `data-option="clave"` | Se recuerda y llega a `engine.start({ clave })` |
+| `data-live` | Además aparece en el menú de pausa y llega a `engine.setOption('clave', valor)` |
+| `data-live-label` | Nombre alternativo en el menú de pausa |
+
+<p align="center"><img src="docs/capturas/escritorio-menu-pausa.jpg" width="520" alt="Ajustes de partida en el menú de pausa"><br><sub>«Velocidad» y «Disparo turbo» llevan <code>data-live</code>: se pueden cambiar en pausa</sub></p>
+
 #### 4. Controles del juego
 
 Edita `gamepad/gamepad-config.js`:
@@ -205,8 +221,11 @@ window.WebPortEngine = {
   async reset() { },
   // opcionales:
   async saveState() { }, async loadState() { }, async hasState() { },
+  setOption(clave, valor) { /* opciones con data-live, cambiadas en pausa */ },
 };
 ```
+
+Si no implementas `setOption`, las opciones con `data-live` no aparecen en el menú de pausa y solo se aplican al empezar.
 
 Si no implementas `saveState`, la sección «Tu partida» del menú se oculta sola.
 
@@ -227,7 +246,7 @@ Prueba en escritorio y en móvil (vertical y horizontal): que el botón Jugar ar
 **Launcher (launcher-bardock)**
 - Botón Jugar deshabilitado con barra de carga hasta que el motor está listo.
 - Botones segmentados creados a partir de `<select data-seg>`, accesibles con flechas.
-- Opciones recordadas por navegador.
+- Opciones recordadas por navegador; las marcadas con `data-live` también se cambian en el menú de pausa.
 - Menú de pausa que pausa el motor; diseño en dos columnas en móviles en horizontal.
 - Guardar y cargar estado, autoguardado cada 10 s y carga automática al empezar.
 - Imagen original o estirada, pantalla completa y ajuste de posición y tamaño de la pantalla por orientación (arrastrar, pellizcar o rueda).

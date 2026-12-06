@@ -26,6 +26,12 @@
  *   hasState()              → Promise<boolean> (habilita «Cargar»)
  *   setDisplayMode('fit' | 'stretch')
  *   onAction(id)            Acciones «press» que no son menu/save/load.
+ *   setOption(clave, valor) Cambio en caliente de una opción marcada con
+ *                           data-live en el HTML (desde el menú de pausa).
+ *                           Si no existe, las opciones data-live no se
+ *                           muestran en el menú y solo se aplican al empezar.
+ *                           Debe aceptar TODAS las claves con data-live; las
+ *                           demás nunca llegan aquí.
  *
  * Ejemplo real (Metal Slug Web, motor Emscripten):
  *   load:    engine = await createMetalSlug({ canvas, getPreloadedPackage… })
@@ -131,5 +137,7 @@
         },
         async hasState() { return !!localStorage.getItem(SAVE_KEY); },
         setDisplayMode() { /* el canvas ya se estira por CSS */ },
+        // Opciones con data-live (en la demo: speed y turbo). Se aplican al instante.
+        setOption(name, value) { options = Object.assign({}, options, { [name]: value }); },
     };
 })();

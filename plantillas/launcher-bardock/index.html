@@ -137,7 +137,15 @@
              c) .mod-item dentro de .mod-grid → tarjeta de mod con icono,
                 interruptor o select, y descripción.
            Cada control con data-option="clave" llega a engine.start(options)
-           y se recuerda entre visitas. Si el juego no tiene mods, borra .mods. -->
+           y se recuerda entre visitas. Si el juego no tiene mods, borra .mods.
+
+           data-live (opcional): la opción también se puede cambiar DURANTE la
+           partida. Aparece sola en el menú de pausa («Ajustes de partida»),
+           sincronizada con el launcher, y cada cambio llama a
+           engine.setOption(clave, valor). Ponlo solo si el motor admite el
+           cambio en caliente (velocidad, turbo, filtros…), nunca en opciones
+           de arranque (nivel inicial, cargar partida). data-live-label="Texto"
+           cambia el nombre que se muestra en el menú. -->
       <section class="play-settings" aria-label="Opciones de partida">
         <div class="section-heading">
           <!-- CLAUDE: [JUEGO] eyebrow temático («Prepara tu misión», «Elige tu ruta»…). -->
@@ -174,7 +182,7 @@
             <div class="mod-item mod-wide">
               <span class="mod-icon" aria-hidden="true"><svg><use href="#i-chip"/></svg></span>
               <label id="speed-label">Velocidad <span class="mod-badge">Nuevo</span></label>
-              <select id="speed" data-seg data-option="speed" aria-describedby="speed-help">
+              <select id="speed" data-seg data-option="speed" data-live aria-describedby="speed-help">
                 <option value="1" data-short="Normal" selected>Normal (original)</option>
                 <option value="2" data-short="2x">×2</option>
                 <option value="3" data-short="3x">×3</option>
@@ -184,7 +192,7 @@
             <!-- Mod con interruptor. -->
             <div class="mod-item">
               <span class="mod-icon" aria-hidden="true"><svg><use href="#i-turbo"/></svg></span>
-              <label class="switch-row"><span>Disparo turbo</span><input id="turbo-mod" type="checkbox" role="switch" data-option="turbo" aria-describedby="turbo-help"></label>
+              <label class="switch-row"><span>Disparo turbo</span><input id="turbo-mod" type="checkbox" role="switch" data-option="turbo" data-live aria-describedby="turbo-help"></label>
               <p id="turbo-help">Mantén el botón pulsado para repetir sin parar.</p>
             </div>
             <div class="mod-item">
@@ -260,8 +268,10 @@
                 <button type="button" id="fullscreen" class="tile"><svg class="ico" aria-hidden="true"><use href="#i-full"/></svg><span class="tile-label">Pantalla completa</span><small>Entrar o salir</small></button>
               </div>
             </section>
-            <section class="menu-section">
-              <h3>Pantalla y rendimiento</h3>
+            <section class="menu-section" id="game-settings">
+              <h3>Ajustes de partida</h3>
+              <!-- Aquí launcher.js inserta solo una copia de cada opción con
+                   data-live (ver «Opciones de partida»), antes de «Imagen». -->
               <!-- Espejo del select «Imagen» del launcher (launcher.js los sincroniza). -->
               <div class="switch-row seg-row"><span id="game-display-mode-label">Imagen</span><select id="game-display-mode" data-seg><option value="fit" data-short="Original">Conservar proporción</option><option value="stretch" data-short="Estirar">Estirar pantalla</option></select></div>
             </section>

@@ -59,6 +59,21 @@ function watch(page, errs) {
   await page.waitForTimeout(400);
   console.log('Menú abierto tras Esc:', await page.evaluate(() => document.getElementById('game-menu').open));
   await page.screenshot({ path: OUT + 'escritorio-menu-pausa.png' });
+  // data-live: cambiar la velocidad desde el menú de pausa.
+  await page.evaluate(() => {
+    const original = WebPortEngine.setOption;
+    window.__live = [];
+    WebPortEngine.setOption = (name, value) => { window.__live.push([name, value]); original(name, value); };
+  });
+  await page.click('#game-settings .seg button[data-value="2"]');
+  await page.click('#game-settings label.switch-row');
+  console.log('data-live:', JSON.stringify(await page.evaluate(() => ({
+    llamadas: window.__live,
+    launcherSpeed: document.getElementById('speed').value,
+    launcherTurbo: document.getElementById('turbo-mod').checked,
+    guardado: localStorage.getItem('webport.opt.speed'),
+  }))));
+  await page.screenshot({ path: OUT + 'escritorio-menu-live.png' });
   await page.click('#restart');
   await page.waitForTimeout(400);
   await page.screenshot({ path: OUT + 'escritorio-reiniciar.png' });
