@@ -27,7 +27,7 @@ launcher-gamepad/
 │   │   ├── adapter.js            puente con el motor (DEMO incluida)
 │   │   ├── manifest.webmanifest  PWA
 │   │   ├── sw.js                 caché sin conexión
-│   │   ├── assets/               personajes y logo de relleno
+│   │   ├── assets/               personajes, logo, marco y fondo de relleno
 │   │   └── NOTAS.md
 │   └── gamepad-gboy/             ← mando táctil + teclado + mandos (de GBoy-JS)
 │       ├── gamepad.js            motor del mando (no se edita)
@@ -40,7 +40,7 @@ launcher-gamepad/
 
 | Plantilla | Origen | Qué conserva |
 | --- | --- | --- |
-| **launcher-bardock** | [metalslug-webport](https://github.com/gabom88/metalslug-webport) | Distribución del launcher (píldora *WEB Port by Bardock* → personajes con movimiento → logo → Jugar → Teclado y mandos → chips), opciones de partida y mods, tarjeta de instalación, menú de pausa en mosaicos, confirmación arcade y editor «Ajustar pantalla» |
+| **launcher-bardock** | [metalslug-webport](https://github.com/gabom88/metalslug-webport) | Distribución del launcher (píldora *WEB Port by Bardock* → personajes con movimiento → logo → Jugar → Teclado y mandos → chips), opciones de partida y mods, tarjeta de instalación, menú de pausa en mosaicos, confirmación arcade, área de juego con marco y fondo propio, editor «Ajustar pantalla» y **pantalla dividida para 2 jugadores** con el mando duplicado |
 | **gamepad-gboy** | [gboy-js](https://github.com/gabom88/gboy-js) | Cruceta 3D, botones A/B en hueco ovalado, Start/Select inclinados, vibración, editor de controles, remapeo de teclado y mando, y ajustes del mando táctil |
 
 > 🎨 **Los colores no forman parte de la plantilla.** Cada port usa la paleta de su juego y su logo. La plantilla trae una paleta neutra (azul lavanda) solo como punto de partida. Consulta la sección [Paleta](#5-paleta-de-colores-del-juego).
@@ -69,6 +69,19 @@ launcher-gamepad/
 </table>
 
 <p align="center"><img src="docs/capturas/movil-horizontal-juego.jpg" width="720" alt="Jugando en horizontal"><br><sub>Horizontal: cada orientación tiene su propio diseño</sub></p>
+
+### Pantalla dividida (2 jugadores)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/capturas/movil-dividida.jpg" width="260" alt="Pantalla dividida"><br><sub>J2 arriba (girado) y J1 abajo, cada uno con su mando</sub></td>
+    <td align="center"><img src="docs/capturas/movil-dividida-editor.jpg" width="260" alt="Editor en pantalla dividida"><br><sub>Editor del mando en modo pantalla dividida</sub></td>
+  </tr>
+</table>
+
+### Área de juego: marco y fondo propio
+
+<p align="center"><img src="docs/capturas/escritorio-ajustar-pantalla.jpg" width="720" alt="Ajustar pantalla"><br><sub>«Ajustar pantalla»: el juego se mueve y escala con su marco sobre su propio fondo</sub></p>
 
 ### Configuración
 
@@ -205,6 +218,7 @@ Edita **solo** el bloque `PERSONALIZAR` de `launcher.css` y `gamepad.css`:
 | `--bg`, `--card`… | Tonos oscuros del ambiente del juego |
 | `--gp-ab*` | Botones de acción del mando |
 | `--game-aspect` | Proporción del juego (`304 / 224`, `10 / 9`, `4 / 3`…) |
+| `--game-bg`, `--game-bg-image` | Fondo propio detrás del juego (color y patrón del juego) |
 
 Ejemplo de referencia, **Metal Slug**: `--accent: #f4b740` (dorado), `--fire: #e2551f` y fondos verde militar (`#12140f`).
 
@@ -217,7 +231,7 @@ window.WebPortEngine = {
   async load({ onStatus }) { /* descargar motor y datos */ },
   async start(options, canvas) { /* arrancar con las opciones del launcher */ },
   pause(paused) { /* menú o editores abiertos */ },
-  setInput(state) { /* { up, down, fire, … } → formato del motor */ },
+  setInput(state, player) { /* { up, down, fire, … } → formato del motor; player 0 = J1, 1 = J2 */ },
   async reset() { },
   // opcionales:
   async saveState() { }, async loadState() { }, async hasState() { },
@@ -231,7 +245,12 @@ Si no implementas `saveState`, la sección «Tu partida» del menú se oculta so
 
 #### 7. Últimos ajustes
 
-- `launcher.js`: `CONFIG.storagePrefix = 'mijuego'`.
+- `launcher.js`, bloque `CONFIG`:
+  - `storagePrefix: 'mijuego'`.
+  - `splitScreen`: `true` si el juego tiene 2 jugadores simultáneos (el motor recibe `options.splitScreen` y la entrada de J2 en `setInput(state, 1)`), `false` para quitar la opción.
+  - `frame: { image: 'assets/frame.png', slice: 4 }`: marco *nine-slice* del juego (`image: null` = borde de color, `false` = sin marco).
+- `gamepad-config.js`: diseño `duo` (posición de los controles en cada mitad de la pantalla dividida).
+- `assets/bg-pattern.svg`: cámbialo por el patrón de fondo del juego.
 - `sw.js`: nombre y número de caché y lista de archivos.
 - `manifest.webmanifest`: nombre, colores e iconos.
 
@@ -250,13 +269,16 @@ Prueba en escritorio y en móvil (vertical y horizontal): que el botón Jugar ar
 - Menú de pausa que pausa el motor; diseño en dos columnas en móviles en horizontal.
 - Guardar y cargar estado, autoguardado cada 10 s y carga automática al empezar.
 - Imagen original o estirada, pantalla completa y ajuste de posición y tamaño de la pantalla por orientación (arrastrar, pellizcar o rueda).
+- Área de juego con marco *nine-slice* y fondo propio, independientes del launcher.
+- Pantalla dividida para 2 jugadores: J2 girado frente a J1, un mando táctil por jugador, barra central de Select/Start, mando físico 1 y 2 repartidos, pantalla completa en vertical y compensación del giro del aparato.
 - Confirmación de reinicio estilo arcade, sin zoom accidental, PWA instalable y uso sin conexión.
 - Respeta `prefers-reduced-motion`.
 
 **Mando (gamepad-gboy)**
 - Cruceta 3D, botones con relieve y hueco ovalado, y Start/Select inclinados.
 - Zona táctil generosa, deslizar entre botones y vibración (Android e iOS 18+).
-- Editor: mover, pellizcar, tamaño, transparencia, opacidad general y mostrar u ocultar, con un diseño por orientación.
+- Editor: mover, pellizcar, tamaño, transparencia, opacidad general y mostrar u ocultar, con un diseño por orientación (y otro para la pantalla dividida).
+- Varias instancias a la vez (incrustadas y giradas), cada una con su mando físico.
 - Remapeo de teclado y mando (Xbox, PlayStation, Switch Pro, 8BitDo…), captura con Esc/Supr y restablecer.
 - Turbo (mantener o activar), autodisparo, Start + Select para abrir el menú y opuestos cancelados.
 

@@ -37,6 +37,11 @@
  *   lo activa en el editor), opacity, size, aboveDpad:true (justo encima
  *   de la cruceta).
  *
+ * DISEÑO 'duo' (pantalla dividida del launcher-bardock): x, y son fracciones
+ *   de la MITAD de cada jugador (ya girada para él). El juego ocupa la parte
+ *   de arriba, así que los controles van en el ~35 % inferior. Start/Select
+ *   suelen ir ocultos porque la barra central del launcher ya los tiene.
+ *
  * HUECOS (wells): parejas de botones 'face' que comparten el hueco ovalado.
  *
  * Para un arcade tipo Metal Slug: acciones fire/jump/grenade como 'face',
@@ -97,6 +102,17 @@ window.GAMEPAD_CONFIG = {
             start: { x: 0.88, y: 0.92 },
             turbo: { x: 0.93, y: 0.13, opacity: 0.5 },
             // menu: { x: 0.07, y: 0.13, opacity: 0.5 },
+        },
+        // Pantalla dividida: una mitad de pantalla por jugador (J2 girado 180°).
+        duo: {
+            dpad: { x: 0.17, y: 0.78, size: 0.8 },
+            a: { x: 0.86, y: 0.74, size: 0.85 },
+            b: { x: 0.68, y: 0.84, size: 0.85 },
+            ta: { x: 0.86, y: 0.55, visible: false, size: 0.85 },
+            tb: { x: 0.68, y: 0.65, visible: false, size: 0.85 },
+            select: { x: 0.4, y: 0.95, visible: false },
+            start: { x: 0.6, y: 0.95, visible: false },
+            turbo: { x: 0.5, y: 0.92, visible: false, opacity: 0.5 },
         },
     },
 

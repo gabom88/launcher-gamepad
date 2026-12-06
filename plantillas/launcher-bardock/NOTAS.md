@@ -8,10 +8,10 @@ Launcher y menú de pausa de **Metal Slug Web** ([gabom88/metalslug-webport](htt
 | --- | --- | --- |
 | `index.html` | Estructura del launcher, juego, menú de pausa, diálogos y editor de pantalla. | **Sí**: textos e imágenes marcados con `CLAUDE:` / `[JUEGO]` y las opciones de partida |
 | `launcher.css` | Estilo completo. | **Solo** el bloque `PERSONALIZAR` de `:root` (paleta y `--game-aspect`) |
-| `launcher.js` | Lógica genérica: botones segmentados, opciones recordadas, menú, guardar/cargar, ajustar pantalla, reiniciar, PWA. | **Solo** `CONFIG.storagePrefix` |
+| `launcher.js` | Lógica genérica: botones segmentados, opciones recordadas, menú, guardar/cargar, ajustar pantalla, marco, pantalla dividida, reiniciar, PWA. | **Solo** el bloque `CONFIG` (`storagePrefix`, `splitScreen`, `frame`) |
 | `adapter.js` | Puente con el motor del juego (`window.WebPortEngine`). **La versión incluida es una demo.** | **Sí**: se reescribe para el motor real |
 | `manifest.webmanifest`, `sw.js` | PWA y caché para jugar sin conexión. | **Sí**: nombre, colores, lista de archivos y versión de caché |
-| `assets/` | `player1`, `player2` y `logo` de relleno. | **Sí**: se sustituyen por los del juego |
+| `assets/` | `player1`, `player2`, `logo`, `frame.png` (marco) y `bg-pattern.svg` (fondo del juego) de relleno. | **Sí**: se sustituyen por los del juego |
 | `pwa-*.png` | Iconos de relleno. | **Sí** |
 
 ## Distribución que se conserva
@@ -43,15 +43,36 @@ Cada port tiene colores propios, sacados del juego. En `launcher.css` → `:root
 | `--bg`, `--bg-2`, `--card`, `--card-2`, `--field` | Tono oscuro del ambiente del juego (no negro puro) | verdes militares `#12140f`, `#1b1f17`… |
 | `--text`, `--muted`, `--dim` | Blanco roto y dos grises con el mismo matiz que el fondo | `#f5eedc`, `#aab09d`, `#828a76` |
 | `--stripe-dark` | Color oscuro de la franja superior y del borde arcade | `#1a1a14` |
-| `--game-bg` | Fondo detrás del juego (color o patrón del propio juego) | `url(bg-pattern.png)` |
+| `--game-bg`, `--game-bg-image`, `--game-bg-size` | Fondo propio detrás del juego: color y patrón del propio juego | `#141418` + `bg-pattern.png` a `144px 160px` |
+| `--frame-color`, `--frame-edge` | Marco del juego si no hay imagen (`CONFIG.frame.image = null`) | (usa `frame.png`) |
 
 Actualiza también `theme-color` en `index.html` y `background_color`/`theme_color` en `manifest.webmanifest` con el valor de `--bg`.
 
 La franja diagonal superior (`body:not(.playing)::before`) era una cinta de peligro temática de Metal Slug. Adáptala o quítala.
 
+## Área de juego: marco y fondo propio
+
+Como en Metal Slug, el juego no flota sobre el fondo del launcher:
+
+- **Marco**: `CONFIG.frame = { image: 'assets/frame.png', slice: 4 }`. La imagen es un *nine-slice*: `launcher.js` corta las 4 esquinas (`slice`×`slice` px) y los 4 bordes y los pinta con 8 fondos (no `border-image`, que iOS dejaba de pintar junto al canvas). Pon el marco del propio juego (Metal Slug: `frame.png` 36×36 de la ventana «How to play», `slice: 4`). `image: null` → borde de color con `--frame-color`; `frame: false` → sin marco. Grosor: `--frame-w`.
+- **Fondo**: `--game-bg` + `--game-bg-image` (+ `--game-bg-size`, `--game-bg-rendering`) en una capa fija detrás del juego, independiente del launcher.
+- **Ajustar pantalla** (menú de pausa): mueve y escala el juego **con su marco**; el fondo queda quieto. Cada orientación (vertical, horizontal y pantalla dividida) guarda su ajuste. Con imagen «Estirar» el marco desaparece.
+
+## Pantalla dividida para dos jugadores (`#duo`)
+
+Activa con el interruptor «Pantalla dividida multiplayer» (`data-option="splitScreen"`). Si el juego no tiene 2 jugadores simultáneos, `CONFIG.splitScreen = false`.
+
+- Pantalla en dos mitades: **J2 arriba girado 180°** (frente a frente con el móvil en la mesa) y **J1 abajo**. Cada mitad tiene su copia del juego con marco y su etiqueta J1/J2.
+- **Mando duplicado**: cada mitad tiene su propio mando táctil (instancia de gamepad-gboy con el diseño `duo` de `gamepad-config.js`). Se edita desde «Editar controles» (se edita el de J1 y J2 recibe el mismo diseño, girado).
+- **Barra central** con Select/Start de cada jugador (los de J2 girados) y el botón de pausa en medio. Cada `.duo-key` envía la acción de su `data-action` (≥ 120 ms). En un arcade, cámbialas por `coin`/`start` con el icono `i-coin`.
+- **Entrada**: J1 = teclado + mando físico 1 + su mitad + barra → `setInput(state, 0)`. J2 = mando físico 2 + su mitad + barra → `setInput(state, 1)`.
+- **Imagen**: `launcher.js` copia el canvas del motor a las dos mitades en cada fotograma. Con WebGL, crea el contexto con `preserveDrawingBuffer: true`.
+- **Móvil**: al pulsar Jugar pide pantalla completa y bloquea la orientación vertical. Si el aparato gira igualmente (iPhone), `#duo` gira al revés para quedarse quieto.
+- El motor recibe `options.splitScreen === true` y debe activar su modo de 2 jugadores (Metal Slug: `_web_duo(1)`).
+
 ## Interfaz del motor (`adapter.js`)
 
-Obligatorias: `load({onStatus})`, `start(options, canvas)`, `pause(bool)`, `setInput(state)` y `reset()`.
+Obligatorias: `load({onStatus})`, `start(options, canvas)`, `pause(bool)`, `setInput(state, player)` y `reset()` (`player` es 0, o 1 para J2 en pantalla dividida).
 Opcionales: `saveState()`, `loadState()`, `hasState()`, `setDisplayMode(mode)`, `onAction(id)` y `setOption(clave, valor)`.
 
 ## Opciones de partida: `data-option` y `data-live`
@@ -71,4 +92,4 @@ Opcionales: `saveState()`, `loadState()`, `hasState()`, `setDisplayMode(mode)`, 
 
 ## Partes de Metal Slug que NO entran en la plantilla (añadir si el juego lo necesita)
 
-- Pantalla dividida para dos jugadores (`#duo`), guía del primer arranque (moneda → start), marco nine-slice alrededor del juego, enlace oculto sobre el crédito de la pantalla de título y overclock. Puedes consultarlos en `dist/app.mjs` y `dist/style.css` del repositorio original.
+- Guía del primer arranque (moneda → start), enlace oculto sobre el crédito de la pantalla de título y overclock. Puedes consultarlos en `dist/app.mjs` y `dist/style.css` del repositorio original.

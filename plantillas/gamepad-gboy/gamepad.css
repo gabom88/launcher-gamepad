@@ -66,6 +66,8 @@
     user-select: none;
 }
 .gp-layer[hidden] { display: none; }
+/* Instancia incrustada (pantalla dividida): ocupa solo su contenedor. */
+.gp-layer.gp-embedded { position: absolute; z-index: 3; }
 /* Sin controles visibles (escritorio) la capa deja pasar los clics. */
 .gp-layer.gp-off { pointer-events: none; }
 

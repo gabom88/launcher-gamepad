@@ -77,6 +77,14 @@ function watch(page, errs) {
   await page.click('#restart');
   await page.waitForTimeout(400);
   await page.screenshot({ path: OUT + 'escritorio-reiniciar.png' });
+  // Ajustar pantalla: el juego (con su marco) se mueve y escala sobre su fondo propio.
+  await page.click('#restart-cancel');
+  await page.click('#screen-config');
+  await page.$eval('#se-size', (e) => { e.value = '0.7'; e.dispatchEvent(new Event('input')); });
+  await page.click('[data-nudge="1,0"]');
+  await page.waitForTimeout(300);
+  console.log('Marco con imagen:', await page.evaluate(() => document.documentElement.classList.contains('frame-image')));
+  await page.screenshot({ path: OUT + 'escritorio-ajustar-pantalla.png' });
   await ctx.close();
 
   // ---- móvil vertical ----
@@ -92,11 +100,11 @@ function watch(page, errs) {
   await page.tap('#play');
   await page.waitForTimeout(700);
   // pulsar A con el dedo y comprobar que llega al motor
-  const a = await page.$eval('.gp-id-a', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const a = await page.$eval('#gamepad-root .gp-id-a', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x, y: a.y }] });
   await page.waitForTimeout(150);
-  console.log('A pulsado (clase):', await page.$eval('.gp-id-a', (e) => e.classList.contains('pressed')));
+  console.log('A pulsado (clase):', await page.$eval('#gamepad-root .gp-id-a', (e) => e.classList.contains('pressed')));
   await page.screenshot({ path: OUT + 'movil-juego.png' });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.tap('#menu-btn');
@@ -117,6 +125,50 @@ function watch(page, errs) {
   await page.tap('#play');
   await page.waitForTimeout(700);
   await page.screenshot({ path: OUT + 'movil-horizontal-juego.png' });
+  await ctx.close();
+
+  // ---- pantalla dividida (móvil vertical) ----
+  ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  await setup(ctx);
+  page = await ctx.newPage();
+  watch(page, errs);
+  await page.goto(PAGE);
+  await page.waitForSelector('#play:not([disabled])');
+  await page.tap('#split-screen + *, label:has(#split-screen)');
+  console.log('Pantalla dividida marcada:', await page.$eval('#split-screen', (e) => e.checked));
+  await page.evaluate(() => {
+    const original = WebPortEngine.setInput;
+    window.__input = [{}, {}];
+    WebPortEngine.setInput = (state, player = 0) => { window.__input[player] = state; original(state, player); };
+  });
+  await page.tap('#play');
+  await page.waitForTimeout(800);
+  const pads = await page.$$eval('.duo-half .gp-layer', (layers) => layers.map((l) => ({
+    half: l.parentElement.className, shown: [...l.querySelectorAll('.gp-ctrl:not(.hidden)')].length,
+  })));
+  console.log('Mandos dúo:', JSON.stringify(pads));
+  // A de J2: su mitad está girada 180°, así que se toca donde se ve en pantalla.
+  const a2 = await page.$eval('.duo-p2 .gp-id-a', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const right1 = await page.$eval('.duo-p1 .gp-dpad, .duo-p1 .gp-id-dpad', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.9, y: r.y + r.height / 2 }; });
+  const cdp2 = await ctx.newCDPSession(page);
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a2.x, y: a2.y, id: 1 }, { x: right1.x, y: right1.y, id: 2 }] });
+  await page.waitForTimeout(200);
+  console.log('Entrada dúo:', JSON.stringify(await page.evaluate(() => ({
+    j1: Object.keys(window.__input[0]).filter((k) => window.__input[0][k]),
+    j2: Object.keys(window.__input[1]).filter((k) => window.__input[1][k]),
+  }))));
+  await page.screenshot({ path: OUT + 'movil-dividida.png' });
+  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.tap('.duo-key.p2[data-action="start"]');
+  await page.waitForTimeout(50);
+  console.log('Start J2 (barra):', await page.evaluate(() => !!window.__input[1].start));
+  await page.waitForTimeout(200);
+  await page.tap('#menu-btn');
+  await page.waitForTimeout(400);
+  await page.tap('#touch-config');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: OUT + 'movil-dividida-editor.png' });
+  console.log('Editor dúo:', await page.textContent('.gp-panel:not([hidden]) .gp-editor-title'));
   await ctx.close();
 
   console.log('Errores:', errs);

@@ -1,0 +1,8 @@
+<!-- PLANTILLA: patrón de relleno para el fondo de la pantalla de juego.
+     CLAUDE: sustitúyelo por un patrón del propio juego (Metal Slug usa
+     bg-pattern.png, 72×80, a 2×) y ajusta las variables game-bg-image y game-bg-size de launcher.css. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <rect width="48" height="48" fill="#101117"/>
+  <path d="M0 0h24v24H0zM24 24h24v24H24z" fill="#181a24"/>
+  <path d="M11 11h2v2h-2zM35 35h2v2h-2z" fill="#2c2f3d"/>
+</svg>

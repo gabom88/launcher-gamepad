@@ -31,7 +31,10 @@ Frase típica: *«Usa la plantilla launcher-bardock para el launcher y gamepad-g
    - Añade `data-live` **solo** a las opciones que el motor puede cambiar en caliente (velocidad, turbo, filtros…) y aplícalas en `adapter.js → setOption(clave, valor)`. Nunca en opciones de arranque (nivel inicial, cargar partida). Si ninguna lo admite, quita los `data-live` de ejemplo y no implementes `setOption`.
 7. **Controles**: en `gamepad-config.js`, define acciones, controles y diseños según los botones del juego (ver la cabecera del archivo y las recetas de `gamepad-gboy/NOTAS.md`).
 8. **Motor**: reescribe `adapter.js` implementando `window.WebPortEngine` (`load`, `start`, `pause`, `setInput`, `reset` y, si se puede, `saveState`, `loadState`, `hasState`). Traduce `setInput(state)` al formato del motor.
-9. **launcher.js**: cambia solo `CONFIG.storagePrefix`.
+9. **launcher.js**: cambia solo el bloque `CONFIG`:
+   - `storagePrefix` propio del port.
+   - `splitScreen`: `false` si el juego no admite 2 jugadores a la vez. Si los admite, el motor activa su modo 2J con `options.splitScreen` y lee J2 de `setInput(state, 1)`; ajusta el diseño `duo` de `gamepad-config.js` y los `data-action` de la barra `#duo-bar` (Select/Start, o Crédito/Start en arcades).
+   - `frame`: el marco del propio juego en `assets/frame.png` (nine-slice, `slice` = tamaño de esquina). Pon también su patrón de fondo en `--game-bg-image`.
 10. **sw.js**: prefijo y número de `CACHE`, y la lista `ASSETS` con todos los archivos reales (motor, wasm, datos).
 11. **Comprueba** con Playwright en escritorio y en móvil (vertical y horizontal): que el launcher se ve, que el botón Jugar arranca, que el mando táctil y el teclado mueven el juego, y que el menú de pausa, el remapeo y el editor funcionan. `scripts/capturas.cjs` sirve de modelo.
 

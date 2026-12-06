@@ -249,7 +249,15 @@
             onEditStart() { },
             onEditEnd() { },
             menuCombo: ['start', 'select'],
-            gameScreen: null, // función opcional que devuelve el rect de la pantalla del juego
+            // --- Opciones para varias instancias (pantalla dividida) ---
+            embedded: false,   // true: la capa ocupa solo su `root` (no toda la pantalla)
+            angle: null,       // () => grados de rotación de la capa (0/90/180/270), para el táctil
+            layoutName: null,  // () => nombre del diseño a usar ('duo'…); por defecto vertical/horizontal
+            keyboard: true,    // false: esta instancia no escucha el teclado
+            gamepads: true,    // false: esta instancia no lee mandos físicos
+            padIndex: null,    // número: solo lee ese mando conectado (0 = primero); null = todos
+            defaults: null,    // ajustes iniciales distintos (p. ej. { touchControls: 'always' })
+            onChange: null,    // se llama al guardar ajustes (para sincronizar otra instancia)
         }, options);
 
         const actions = o.actions;
@@ -262,15 +270,24 @@
         const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
         // --- ajustes guardados ---
-        let settings = Object.assign({}, DEFAULT_SETTINGS);
-        try {
-            Object.assign(settings, JSON.parse(localStorage.getItem(o.storageKey)) || {});
-        } catch (ignored) { }
+        let settings = {};
+        function loadSettings() {
+            settings = Object.assign({}, DEFAULT_SETTINGS, o.defaults || {});
+            try {
+                Object.assign(settings, JSON.parse(localStorage.getItem(o.storageKey)) || {});
+            } catch (ignored) { }
+        }
+        loadSettings();
         function saveSettings() {
             try {
                 localStorage.setItem(o.storageKey, JSON.stringify(settings));
             } catch (ignored) { /* modo privado: se aplica solo en esta sesión */ }
+            if (o.onChange) {
+                o.onChange(settings);
+            }
         }
+        let padIndex = o.padIndex;
+        let forceHidden = false; // oculta el táctil sin cambiar el ajuste del jugador
 
         // --- estado de entrada ---
         let touch = {};
@@ -337,7 +354,7 @@
         }
 
         // ------------------------------------------------------------ DOM
-        const layer = el('div', 'gp-layer');
+        const layer = el('div', 'gp-layer' + (o.embedded ? ' gp-embedded' : ''));
         layer.setAttribute('aria-hidden', 'true');
         const elements = {};
         for (const id of ids) {
@@ -407,9 +424,15 @@
         let active = false; // la capa solo existe mientras se juega
         const pointers = new Map();
 
-        const orientation = () => (innerWidth > innerHeight ? 'landscape' : 'portrait');
+        // Diseño activo: 'portrait' / 'landscape' o el que diga layoutName() (p. ej. 'duo').
+        const orientation = () => (o.layoutName ? o.layoutName() : innerWidth > innerHeight ? 'landscape' : 'portrait');
+        const layoutTitle = (name) => ({ portrait: 'vertical', landscape: 'horizontal', duo: 'pantalla dividida' }[name] || name);
 
         function safeInsets() {
+            // Dentro de una mitad (posiblemente girada) los márgenes del sistema no aplican.
+            if (o.embedded) {
+                return { top: 0, right: 0, bottom: 0, left: 0 };
+            }
             if (!safeInsets.probe) {
                 safeInsets.probe = el('div');
                 safeInsets.probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;' +
@@ -458,6 +481,9 @@
         }
 
         function touchVisible() {
+            if (forceHidden) {
+                return false;
+            }
             if (settings.touchControls === 'always') {
                 return true;
             }
@@ -610,9 +636,21 @@
             return dirs;
         }
 
+        // Coordenadas del dedo en el sistema de la capa, deshaciendo su rotación
+        // (0/90/180/270°) alrededor del centro: necesario para el jugador 2, cuya
+        // mitad de pantalla está girada 180°.
         function point(ev) {
             const rect = layer.getBoundingClientRect();
-            return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+            const angle = o.angle ? o.angle() : 0;
+            if (!angle) {
+                return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+            }
+            const dx = ev.clientX - (rect.left + rect.width / 2);
+            const dy = ev.clientY - (rect.top + rect.height / 2);
+            const a = -angle * Math.PI / 180;
+            const cos = Math.round(Math.cos(a));
+            const sin = Math.round(Math.sin(a));
+            return { x: dx * cos - dy * sin + layer.clientWidth / 2, y: dx * sin + dy * cos + layer.clientHeight / 2 };
         }
 
         const actionOf = (id) => defs[id].action || id;
@@ -812,7 +850,7 @@
         // ------------------------------------------------------------- teclado
         let captureState = null;
 
-        window.addEventListener('keydown', (ev) => {
+        if (o.keyboard) window.addEventListener('keydown', (ev) => {
             if (captureState) {
                 if (captureState.type !== 'key') {
                     if (ev.code === 'Escape') {
@@ -866,7 +904,7 @@
             update();
         }, true);
 
-        window.addEventListener('keyup', (ev) => {
+        if (o.keyboard) window.addEventListener('keyup', (ev) => {
             for (const id of codeToActions[ev.code] || []) {
                 keys[id] = false;
             }
@@ -884,7 +922,10 @@
         function pollGamepads() {
             const state = {};
             const raw = new Set();
-            for (const gamepad of connectedPads()) {
+            const all = o.gamepads ? connectedPads() : [];
+            // Con padIndex solo se lee ese mando (J1 = 0, J2 = 1 en pantalla dividida).
+            const list = padIndex === null || padIndex === undefined ? all : [all[padIndex]].filter(Boolean);
+            for (const gamepad of list) {
                 const activeList = activeInputs(gamepad);
                 activeList.forEach((input) => raw.add(input));
                 for (const action of actions) {
@@ -902,6 +943,10 @@
         let comboDown = false;
         function frame() {
             requestAnimationFrame(frame);
+            // Una instancia inactiva no lee nada (salvo si está capturando un botón).
+            if (!active && !captureState) {
+                return;
+            }
             const justPressed = pollGamepads();
             if (captureState) {
                 pollCapture();
@@ -1144,7 +1189,7 @@
         function updateEditor() {
             const c = layoutFor(orientation())[selected];
             editor.querySelector('.gp-editor-title').textContent =
-                `Controles · modo ${orientation() === 'portrait' ? 'vertical' : 'horizontal'}`;
+                `Controles · modo ${layoutTitle(orientation())}`;
             editor.querySelectorAll('.gp-chip').forEach((chip) => chip.classList.toggle('active', chip.dataset.id === selected));
             const size = Math.round(c.size * 100);
             const opacity = Math.round(c.opacity * 100);
@@ -1203,11 +1248,11 @@
 
         // Rectángulos de todos los controles (también los ocultos) para poder editarlos.
         function editRects() {
+            // Se leen del estilo (coordenadas propias de la capa) para que funcione
+            // también con la capa girada.
             const result = {};
-            const box = layer.getBoundingClientRect();
             for (const id of ids) {
-                const r = elements[id].getBoundingClientRect();
-                result[id] = { cx: r.left - box.left + r.width / 2, cy: r.top - box.top + r.height / 2, w: r.width, h: r.height };
+                result[id] = rectOf(elements[id]);
             }
             return result;
         }
@@ -1345,6 +1390,26 @@
             setTouchMode(mode) {
                 settings.touchControls = mode;
                 saveSettings();
+                render();
+            },
+            // Oculta el táctil de esta instancia sin tocar el ajuste guardado
+            // (p. ej. el mando principal mientras se juega en pantalla dividida).
+            setTouchHidden(value) {
+                forceHidden = !!value;
+                if (forceHidden) {
+                    pointers.clear();
+                    update();
+                }
+                render();
+            },
+            // Qué mando físico lee: número (0, 1…) o null para todos.
+            setPadIndex(value) {
+                padIndex = value;
+            },
+            // Vuelve a leer los ajustes guardados (otra instancia con el mismo storageKey los cambió).
+            reload() {
+                loadSettings();
+                configure();
                 render();
             },
             // Texto de la primera tecla asignada a una acción (para pistas en pantalla).

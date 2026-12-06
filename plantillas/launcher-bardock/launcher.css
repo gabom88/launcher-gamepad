@@ -15,6 +15,11 @@
  *    de los personajes, brillo del botón Jugar, barra de carga, chips,
  *    mosaicos del menú, confirmación arcade) es el estilo a CONSERVAR.
  * 4. --game-aspect: proporción de la pantalla del juego.
+ * 5. Área de juego = MARCO + FONDO PROPIO, independientes del launcher:
+ *    - Marco: assets/frame.png (nine-slice, ver CONFIG.frame en launcher.js)
+ *      o, sin imagen, un borde con --frame-color / --frame-edge.
+ *    - Fondo: --game-bg (color) + --game-bg-image (patrón del juego).
+ *    «Ajustar pantalla» mueve y escala el juego con su marco; el fondo queda fijo.
  * ========================================================================== */
 :root {
   /* ── PERSONALIZAR: paleta del juego ─────────────────────────────────── */
@@ -33,9 +38,15 @@
   --fire: #ff6b8b;          /* color secundario (brillo tras personajes, alertas) */
   --stripe-dark: #101119;   /* franja decorativa superior (alterna con --accent) */
   --switch-off: #3c4050;
-  /* Pantalla en juego: fondo detrás del canvas (en Metal Slug un patrón del
-     propio juego, bg-pattern.png). Puede ser color o url(...) repeat. */
-  --game-bg: #0b0b0f;
+  /* Pantalla en juego: fondo propio detrás del juego (independiente del
+     launcher). En Metal Slug, bg-pattern.png (72×80) a 2× con pixelado. */
+  --game-bg: #0b0b0f;                          /* color de base */
+  --game-bg-image: url(assets/bg-pattern.svg); /* patrón; «none» = color liso */
+  --game-bg-size: 96px 96px;                   /* tamaño de cada tesela */
+  --game-bg-rendering: pixelated;              /* «auto» si el patrón no es pixel-art */
+  /* Marco del juego cuando NO hay imagen (CONFIG.frame.image = null). */
+  --frame-color: #2a2d3a;
+  --frame-edge: #6b7290;
   /* ── Proporción del juego (ancho / alto) ────────────────────────────── */
   --game-aspect: 4 / 3;     /* Metal Slug: 19 / 14 (304×224) · Game Boy: 10 / 9 */
   /* ──────────────────────────────────────────────────────────────────── */
@@ -306,9 +317,16 @@ body:not(.playing) main { padding: calc(clamp(1.25rem, 4dvh, 3rem) + var(--safe-
 /* --base-w es el ancho normal; «Ajustar pantalla» lo multiplica. */
 .game-display { position: relative; --base-w: min(100%, var(--fit-width)); width: calc(var(--base-w) * var(--screen-scale, 1)); }
 canvas { display: block; width: 100%; height: auto; aspect-ratio: var(--game-aspect); image-rendering: pixelated; background: black; outline: none; }
-:root { --fit-width: calc(100dvh * var(--game-aspect)); }
-#arcade:fullscreen { background: var(--game-bg); display: flex; flex-direction: column; justify-content: center; }
 body.playing { min-height: 100dvh; background: var(--game-bg); overflow: hidden; }
+/* Fondo propio del área de juego: capa fija detrás de todo (no se mueve con
+ * «Ajustar pantalla»). Va en un pseudo-elemento para que el pixelado no se
+ * herede al resto de la página. */
+body.playing #arcade { isolation: isolate; }
+body.playing #arcade::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--game-bg) var(--game-bg-image) repeat 0 0 / var(--game-bg-size);
+  image-rendering: var(--game-bg-rendering);
+}
 body.playing main { width: 100%; max-width: none; padding: 0; }
 body.playing #arcade { position: relative; margin: 0; padding: 0; }
 body.playing .screen { height: 100dvh; padding-inline: var(--safe-l) var(--safe-r); overflow: hidden; }
@@ -483,6 +501,7 @@ body.playing:not(.stretched) .game-display {
   left: calc(var(--screen-x) * 100vw);
   top: calc(var(--screen-y) * 100vh);
 }
+body.screen-editing .duo-frame { outline: 2px dashed var(--accent-a60); outline-offset: 4px; }
 #screen-edit-layer { position: fixed; inset: 0; z-index: 20; cursor: move; touch-action: none; background: #00000026; }
 body.screen-editing .game-display { outline: 2px dashed var(--accent-a60); outline-offset: 4px; }
 #screen-editor {
@@ -506,3 +525,90 @@ body.screen-editing .game-display { outline: 2px dashed var(--accent-a60); outli
 .ed-handle strong { font-size: .9rem; }
 .ed-move-hint { margin-left: auto; font-size: .72rem; color: var(--dim); }
 .ed-grip { width: 14px; height: 14px; flex-shrink: 0; background: radial-gradient(circle, var(--accent) 1.4px, transparent 1.6px) 0 0 / 5px 5px; }
+
+/* ---------- marco alrededor del juego (de Metal Slug Web) ----------
+ * --fit-width es el juego más ancho que cabe en alto, contando el marco.
+ * El marco es una capa ::after encima del canvas: con imagen (html.frame-image)
+ * se pinta con 8 fondos (esquinas y bordes del nine-slice, los crea
+ * launcher.js desde CONFIG.frame.image) y no con border-image, que iOS Safari
+ * dejaba de pintar junto al canvas. Sin imagen es un borde de color. */
+:root {
+  --frame-w: clamp(6px, 1.3vmin, 12px);
+  --fit-width: calc((100dvh - 2 * var(--frame-w)) * var(--game-aspect) + 2 * var(--frame-w));
+}
+html.no-frame { --frame-w: 0px; }
+body.playing:not(.stretched) .game-display { border: var(--frame-w) solid transparent; }
+body.playing:not(.stretched) .game-display canvas, .duo-frame canvas { position: relative; z-index: 1; }
+body.playing:not(.stretched) .game-display::after, .duo-frame::after {
+  --f: var(--frame-w);
+  content: ''; position: absolute; z-index: 2; pointer-events: none;
+  inset: calc(-1 * var(--f));
+  border: var(--f) solid var(--frame-color); border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--frame-edge), 0 0 0 1px var(--frame-edge), 0 6px 24px #0009;
+}
+html.no-frame .game-display::after, html.no-frame .duo-frame::after { display: none; }
+html.frame-image body.playing:not(.stretched) .game-display::after, html.frame-image .duo-frame::after {
+  border: 0; border-radius: 0; box-shadow: none;
+  image-rendering: pixelated;
+  background:
+    var(--frame-tl) left top / var(--f) var(--f) no-repeat,
+    var(--frame-tr) right top / var(--f) var(--f) no-repeat,
+    var(--frame-bl) left bottom / var(--f) var(--f) no-repeat,
+    var(--frame-br) right bottom / var(--f) var(--f) no-repeat,
+    var(--frame-t) var(--f) top / calc(100% - 2 * var(--f)) var(--f) no-repeat,
+    var(--frame-b) var(--f) bottom / calc(100% - 2 * var(--f)) var(--f) no-repeat,
+    var(--frame-l) left var(--f) / var(--f) calc(100% - 2 * var(--f)) no-repeat,
+    var(--frame-r) right var(--f) / var(--f) calc(100% - 2 * var(--f)) no-repeat;
+}
+
+/* ---------- pantalla dividida para dos jugadores (de Metal Slug Web) ----------
+ * Dos mitades: J2 arriba girado 180° (de cara al jugador de enfrente) y J1
+ * abajo. Cada una: copia del juego con su marco cerca del centro del aparato
+ * y su mando táctil hacia el borde. Si el aparato gira igualmente (iPhone no
+ * bloquea la orientación), launcher.js gira #duo al revés para que no se mueva. */
+#duo { position: fixed; z-index: 9; inset: 0; display: grid; grid-template-rows: 1fr 1fr; overflow: hidden; transform-origin: 50% 50%; }
+#duo[hidden] { display: none; }
+.duo-half { position: relative; min-height: 0; overflow: hidden; }
+.duo-p2 { transform: rotate(180deg); border-bottom: 1px solid var(--accent-a20); }
+.duo-p1 { border-top: 1px solid var(--accent-a20); }
+.duo-screen {
+  position: absolute; inset: 24px 0 auto; height: calc(64% - 24px);
+  display: grid; place-items: center; padding-inline: calc(4px + var(--safe-l)) calc(4px + var(--safe-r));
+  container-type: size;
+}
+.duo-frame {
+  position: relative; box-sizing: content-box;
+  width: calc(100% - 2 * var(--frame-w));
+  width: calc(min(100cqw - 2 * var(--frame-w), (100cqh - 2 * var(--frame-w)) * var(--game-aspect)) * var(--screen-s, 1));
+  border: var(--frame-w) solid transparent;
+  /* «Ajustar pantalla» en pantalla dividida: las dos copias se mueven (en espejo) y escalan igual. */
+  left: calc(var(--screen-x, 0) * 100vw); top: calc(var(--screen-y, 0) * 100vh);
+}
+.duo-frame canvas { display: block; width: 100%; height: auto; aspect-ratio: var(--game-aspect); image-rendering: pixelated; background: black; }
+.duo-tag { position: absolute; left: 50%; bottom: calc(6px + var(--safe-b)); transform: translateX(-50%); font-size: .7rem; font-weight: 800; letter-spacing: .15em; color: var(--accent); opacity: .55; pointer-events: none; }
+.duo-p2 .duo-tag { bottom: calc(6px + var(--safe-t)); }
+body.duo-playing .screen { visibility: hidden; }
+/* El botón de pausa y los avisos van donde se juntan las dos pantallas. */
+body.duo-playing #menu-btn { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 48px; height: 38px; min-height: 38px; }
+body.duo-playing #menu-btn:active:not(:disabled) { transform: translate(-50%, -50%) scale(.94); }
+body.duo-playing #game-status { top: 50%; bottom: auto; transform: translateY(-50%); }
+/* Barra central: botones de cada jugador (los de J2 girados), con hueco para la pausa. */
+.duo-bar {
+  position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 4px; pointer-events: none;
+}
+.duo-bar[hidden] { display: none; }
+.duo-bar-gap { width: 50px; flex-shrink: 0; }
+.duo-key {
+  pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 0; height: 26px; min-width: 0; padding: 0 7px; white-space: nowrap;
+  border-radius: 8px; border: 1.5px solid var(--accent-a60);
+  background: linear-gradient(180deg, var(--card-2), var(--card)); color: var(--text);
+  box-shadow: 0 2px 0 var(--stripe-dark), 0 4px 10px #0007;
+  font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  opacity: .85;
+}
+.duo-key.p2 { transform: rotate(180deg); }
+.duo-key-ico { width: 13px; height: 13px; fill: none; stroke: var(--accent-2); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.duo-key.pressed { background: linear-gradient(180deg, var(--card), var(--field)); box-shadow: 0 0 0 var(--stripe-dark), inset 0 2px 5px #0008; }

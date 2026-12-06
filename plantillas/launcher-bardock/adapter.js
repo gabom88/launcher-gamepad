@@ -16,10 +16,17 @@
  *                           turbo, … } según los data-option del HTML).
  *                           Debe resolver cuando el primer frame está listo.
  *   pause(bool)             Pausa/reanuda (menú, editores y diálogos abiertos).
- *   setInput(state)         Estado del mando: { up, down, left, right, a, b,
+ *   setInput(state, player) Estado del mando: { up, down, left, right, a, b,
  *                           start, … : boolean } con los ids de las acciones
  *                           «hold» de gamepad-config.js. Tradúcelo al formato
  *                           del motor (máscara de bits, joypad, etc.).
+ *                           player = 0 (J1) o 1 (J2, solo en pantalla dividida).
+ *
+ * PANTALLA DIVIDIDA (options.splitScreen === true)
+ *   El motor debe activar su modo de 2 jugadores y leer la entrada de J2 de
+ *   setInput(state, 1). El launcher copia el canvas a las dos mitades; con
+ *   WebGL crea el contexto con preserveDrawingBuffer: true.
+ *   Metal Slug: engine._web_duo(1) y _web_input2(mask) para el jugador 2.
  *   reset()                 Promise. Reinicia la partida.
  * OPCIONALES (si faltan, la interfaz se adapta)
  *   saveState() / loadState() → Promise (loadState puede devolver false)
@@ -50,14 +57,16 @@
     const H = 240; // 4:3, igual que --game-aspect por defecto en launcher.css
     const SAVE_KEY = 'webport.demo.state';
     let ctx = null;
-    let input = {};
+    let input = [{}, {}];  // [J1, J2]
     let paused = false;
     let options = {};
-    let player = null;
+    let players = [];
     let t = 0;
 
     function fresh() {
-        player = { x: W / 2, y: H - 40, vy: 0, color: 0 };
+        // J2 (rojo) solo existe en pantalla dividida.
+        players = [{ x: W / 2 - 30, y: H - 40, vy: 0, color: 0 }];
+        if (options.splitScreen) players.push({ x: W / 2 + 30, y: H - 40, vy: 0, color: 140 });
     }
 
     function step() {
@@ -66,14 +75,17 @@
         if (!paused) {
             t++;
             const speed = 2 * (Number(options.speed) || 1);
-            if (input.left) player.x -= speed;
-            if (input.right) player.x += speed;
-            player.x = Math.max(12, Math.min(W - 12, player.x));
-            const ground = H - 40;
-            if (input.a && player.y >= ground) player.vy = -6;
-            player.vy += 0.35;
-            player.y = Math.min(ground, player.y + player.vy);
-            if (input.b) player.color = (player.color + 1) % 360;
+            players.forEach((player, i) => {
+                const pad = input[i] || {};
+                if (pad.left) player.x -= speed;
+                if (pad.right) player.x += speed;
+                player.x = Math.max(12, Math.min(W - 12, player.x));
+                const ground = H - 40;
+                if (pad.a && player.y >= ground) player.vy = -6;
+                player.vy += 0.35;
+                player.y = Math.min(ground, player.y + player.vy);
+                if (pad.b) player.color = (player.color + 1) % 360;
+            });
         }
         draw();
     }
@@ -88,19 +100,26 @@
         }
         ctx.fillStyle = '#2a3048';
         ctx.fillRect(0, H - 28, W, 28);
-        // Jugador.
-        ctx.fillStyle = `hsl(${player.color + 220} 80% 65%)`;
-        ctx.fillRect(Math.round(player.x - 10), Math.round(player.y - 24), 20, 24);
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(Math.round(player.x + 2), Math.round(player.y - 20), 4, 4);
+        // Jugadores.
+        players.forEach((player, i) => {
+            ctx.fillStyle = `hsl(${player.color + 220} 80% 65%)`;
+            ctx.fillRect(Math.round(player.x - 10), Math.round(player.y - 24), 20, 24);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(Math.round(player.x + 2), Math.round(player.y - 20), 4, 4);
+            ctx.font = 'bold 8px monospace';
+            ctx.fillText('J' + (i + 1), Math.round(player.x - 6), Math.round(player.y - 28));
+        });
         // HUD con las entradas activas.
         ctx.font = '10px monospace';
         ctx.fillStyle = '#c0cbff';
         ctx.fillText('DEMO · adapter.js', 8, 14);
-        const on = Object.keys(input).filter((k) => input[k]);
         ctx.fillStyle = '#eef0f6';
-        ctx.fillText('Entrada: ' + (on.join(' ') || '—'), 8, 28);
-        ctx.fillText('Opciones: ' + JSON.stringify(options), 8, 42);
+        players.forEach((player, i) => {
+            const pad = input[i] || {};
+            const on = Object.keys(pad).filter((k) => pad[k]);
+            ctx.fillText(`J${i + 1}: ` + (on.join(' ') || '—'), 8, 28 + i * 14);
+        });
+        ctx.fillText('Opciones: ' + JSON.stringify(options), 8, 28 + players.length * 14);
         if (paused) {
             ctx.fillStyle = 'rgba(0,0,0,.55)';
             ctx.fillRect(0, 0, W, H);
@@ -126,13 +145,14 @@
             requestAnimationFrame(step);
         },
         pause(value) { paused = value; },
-        setInput(state) { input = state; },
+        setInput(state, player = 0) { input[player] = state; },
         async reset() { fresh(); },
-        async saveState() { localStorage.setItem(SAVE_KEY, JSON.stringify(player)); },
+        async saveState() { localStorage.setItem(SAVE_KEY, JSON.stringify(players)); },
         async loadState() {
             const saved = localStorage.getItem(SAVE_KEY);
             if (!saved) return false;
-            player = JSON.parse(saved);
+            const list = [].concat(JSON.parse(saved));
+            players = players.map((player, i) => list[i] || player);
             return true;
         },
         async hasState() { return !!localStorage.getItem(SAVE_KEY); },

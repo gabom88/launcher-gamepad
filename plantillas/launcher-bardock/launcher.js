@@ -15,6 +15,12 @@
  *    en caliente a engine.setOption('x', valor).
  * 3. Funciones opcionales del adaptador: si no existen, la interfaz se
  *    adapta sola (p. ej. sin saveState se oculta «Tu partida»).
+ * 4. Pantalla dividida (CONFIG.splitScreen): el launcher crea dos mandos
+ *    táctiles más (uno por mitad, diseño «duo» de gamepad-config.js), copia
+ *    cada fotograma del canvas a las dos mitades y llama a
+ *    engine.setInput(state, 0) para J1 y engine.setInput(state, 1) para J2.
+ *    J1 = teclado + mando físico 1 + su mitad; J2 = mando físico 2 + su mitad.
+ * 5. Marco del juego (CONFIG.frame): nine-slice a partir de una imagen PNG.
  * ========================================================================== */
 
 const CONFIG = {
@@ -22,12 +28,59 @@ const CONFIG = {
   storagePrefix: 'webport',
   // Segundos entre autoguardados cuando el interruptor está activo.
   autosaveSeconds: 10,
+  // CLAUDE: false si el juego no admite dos jugadores a la vez (se retiran la
+  // opción «Pantalla dividida multiplayer» y #duo).
+  splitScreen: true,
+  // Marco alrededor del juego. image: PNG nine-slice (esquinas de «slice» px;
+  // en Metal Slug, frame.png del propio juego, 36×36 con slice 4).
+  // image: null → borde de color (--frame-color en launcher.css).
+  // frame: false → sin marco.
+  frame: { image: 'assets/frame.png', slice: 4 },
 };
 
 const $ = (id) => document.getElementById(id);
 const key = (name) => CONFIG.storagePrefix + '.' + name;
 function remember(name, value) { try { localStorage.setItem(key(name), value); } catch { /* modo privado */ } }
 function recall(name) { try { return localStorage.getItem(key(name)); } catch { return null; } }
+
+if (!CONFIG.splitScreen) {
+  $('split-screen')?.closest('.setting-field')?.remove();
+  $('duo')?.remove();
+}
+
+/* ---- marco del juego: la imagen se corta en 4 esquinas y 4 bordes ----
+ * Cada trozo pasa a una variable CSS (--frame-tl … --frame-r) que pinta
+ * launcher.css con html.frame-image. Si falla, queda el borde de color. */
+async function setupFrame(frame) {
+  const root = document.documentElement;
+  if (!frame) { root.classList.add('no-frame'); return; }
+  if (!frame.image) return;
+  try {
+    const image = new Image();
+    image.src = frame.image;
+    await image.decode();
+    const { naturalWidth: w, naturalHeight: h } = image;
+    const n = frame.slice || 4;
+    const piece = (sx, sy, sw, sh) => {
+      const c = document.createElement('canvas');
+      c.width = sw;
+      c.height = sh;
+      c.getContext('2d').drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+      return `url(${c.toDataURL()})`;
+    };
+    const parts = {
+      tl: piece(0, 0, n, n), tr: piece(w - n, 0, n, n),
+      bl: piece(0, h - n, n, n), br: piece(w - n, h - n, n, n),
+      t: piece(n, 0, w - 2 * n, n), b: piece(n, h - n, w - 2 * n, n),
+      l: piece(0, n, n, h - 2 * n), r: piece(w - n, n, n, h - 2 * n),
+    };
+    for (const [name, value] of Object.entries(parts)) root.style.setProperty('--frame-' + name, value);
+    root.classList.add('frame-image');
+  } catch (error) {
+    console.warn('Marco del juego no disponible:', error);
+  }
+}
+setupFrame(CONFIG.frame);
 
 /* ---- grupos de botones a partir de <select data-seg> ----
  * El select sigue siendo la fuente de verdad (oculto): .value y «change»
@@ -188,34 +241,65 @@ const keysDialog = $('keyboard-dialog');
 const engine = window.WebPortEngine;
 const has = (fn) => typeof engine[fn] === 'function';
 let running = false;
+let duo = false;          // pantalla dividida activa
+let duoRotation = 0;      // giro de #duo si el aparato se puso en horizontal
 
 /* ---- pausa: menú, diálogo de controles y editores ---- */
 let screenEditing = false;
-function anyOverlay() { return menu.open || keysDialog.open || screenEditing || gamepad.editing; }
+let gamepad;
+let duoPads = [];
+const allPads = () => [gamepad, ...duoPads];
+const padEditing = () => allPads().some((pad) => pad.editing);
+function anyOverlay() { return menu.open || keysDialog.open || screenEditing || padEditing(); }
 function syncPause() { if (running) engine.pause(anyOverlay()); }
 
-/* ---- mando (plantilla gamepad-gboy) ---- */
-const gamepad = WebPortGamepad.create(Object.assign({}, window.GAMEPAD_CONFIG, {
-  root: $('gamepad-root'),
+/* ---- entrada: en pantalla dividida se juntan varias fuentes por jugador ----
+ * J1 = mando principal (teclado + mando físico 1) + su mitad táctil + barra.
+ * J2 = su mitad táctil (con el mando físico 2) + barra. */
+const inputs = { main: {}, duo1: {}, duo2: {}, bar1: {}, bar2: {} };
+function merge(...states) {
+  const out = {};
+  for (const state of states) for (const [id, on] of Object.entries(state)) out[id] = out[id] || on;
+  return out;
+}
+function sendInput() {
+  if (!running) return;
+  if (!duo) { engine.setInput(inputs.main, 0); return; }
+  engine.setInput(merge(inputs.main, inputs.duo1, inputs.bar1), 0);
+  engine.setInput(merge(inputs.duo2, inputs.bar2), 1);
+}
+
+/* ---- mando (plantilla gamepad-gboy) ----
+ * Las tres instancias comparten storageKey: mismos ajustes, remapeo y un
+ * diseño por nombre (portrait / landscape para el principal, duo para las
+ * mitades). Cuando una guarda, las demás se recargan. */
+const padOptions = (extra) => Object.assign({}, window.GAMEPAD_CONFIG, {
   storageKey: key('gamepad.v1'),
   isBlocked: () => !running || anyOverlay(),
-  onInput: (state) => { if (running) engine.setInput(state); },
-  onPress: (action) => {
-    if (action === 'menu') {
-      if (gamepad.editing) gamepad.stopEditing();
-      else if (menu.open) closeMenu();
-      else if (keysDialog.open) keysDialog.close();
-      else if (running) openMenu();
-    } else if (action === 'save' && running && has('saveState')) saveState();
-    else if (action === 'load' && running && has('loadState')) loadState();
-    else if (has('onAction')) engine.onAction(action);
-  },
+  onPress,
   onEditStart: syncPause,
   onEditEnd: () => {
     syncPause();
     paintTouchTile();
     menuButton.focus({ preventScroll: true });
   },
+}, extra);
+function onPress(action) {
+  if (action === 'menu') {
+    const editing = allPads().find((pad) => pad.editing);
+    if (editing) editing.stopEditing();
+    else if (menu.open) closeMenu();
+    else if (keysDialog.open) keysDialog.close();
+    else if (running) openMenu();
+  } else if (action === 'save' && running && has('saveState')) saveState();
+  else if (action === 'load' && running && has('loadState')) loadState();
+  else if (has('onAction')) engine.onAction(action);
+}
+const syncPads = (source) => { for (const pad of allPads()) if (pad !== source) pad.reload(); paintTouchTile(); };
+gamepad = WebPortGamepad.create(padOptions({
+  root: $('gamepad-root'),
+  onInput: (state) => { inputs.main = state; sendInput(); },
+  onChange: () => syncPads(gamepad),
   // «Editar posición…» desde el diálogo de controles: cierra el diálogo antes.
   onEditRequest: () => {
     if (!running) {
@@ -223,9 +307,26 @@ const gamepad = WebPortGamepad.create(Object.assign({}, window.GAMEPAD_CONFIG, {
       return;
     }
     keysDialog.close();
-    gamepad.startEditing();
+    shownPad().startEditing();
   },
 }));
+/* Mandos de la pantalla dividida: uno dentro de cada mitad, girados con ella.
+ * angle = giro de la mitad (J2 lleva 180° más) para que el toque se lea bien. */
+if ($('duo')) {
+  const halves = [document.querySelector('.duo-p1'), document.querySelector('.duo-p2')];
+  duoPads = [0, 1].map((player) => WebPortGamepad.create(padOptions({
+    root: halves[player],
+    embedded: true,
+    keyboard: false,                 // el teclado es de J1 (instancia principal)
+    gamepads: player === 1,          // J2 lee el mando físico 2; J1 ya lo hace la principal
+    padIndex: player === 1 ? 1 : null,
+    layoutName: () => 'duo',
+    angle: () => duoRotation + (player === 1 ? 180 : 0),
+    onInput: (state) => { inputs[player ? 'duo2' : 'duo1'] = state; sendInput(); },
+    onChange: () => syncPads(duoPads[player]),
+  })));
+}
+const shownPad = () => (duo ? duoPads[0] : gamepad);
 function showStatus(text) {
   let target = running ? gameStatus : status;
   if (keysDialog.open) {
@@ -236,8 +337,15 @@ function showStatus(text) {
 }
 
 /* ---- menú de pausa ---- */
+function releaseAll() {
+  for (const pad of allPads()) pad.releaseAll();
+  inputs.bar1 = {};
+  inputs.bar2 = {};
+  document.querySelectorAll('.duo-key.pressed').forEach((button) => button.classList.remove('pressed'));
+  sendInput();
+}
 function openMenu() {
-  gamepad.releaseAll();
+  releaseAll();
   menu.showModal();
   menuButton.setAttribute('aria-expanded', 'true');
   paintTouchTile();
@@ -247,7 +355,7 @@ function openMenu() {
 function closeMenu() {
   menu.close();
 }
-menuButton.addEventListener('click', () => { if (!gamepad.editing) openMenu(); });
+menuButton.addEventListener('click', () => { if (!padEditing()) openMenu(); });
 $('menu-close').addEventListener('click', closeMenu);
 $('menu-resume').addEventListener('click', () => { closeMenu(); canvas.focus({ preventScroll: true }); });
 menu.addEventListener('click', (event) => { if (event.target === menu) closeMenu(); });
@@ -281,7 +389,7 @@ tabs.forEach((tab, index) => {
   });
 });
 function showKeyboard() {
-  gamepad.releaseAll();
+  releaseAll();
   gamepad.renderMapping($('panel-mapping'));
   keysDialog.showModal();
   syncPause();
@@ -293,17 +401,52 @@ keysDialog.addEventListener('click', (event) => { if (event.target === keysDialo
 keysDialog.addEventListener('close', syncPause);
 
 /* ---- mosaicos de controles ---- */
-function paintTouchTile() { $('touch-toggle').setAttribute('aria-pressed', String(gamepad.touchVisible)); }
+/* En pantalla dividida actúan sobre las mitades (el mando de J1 se edita y
+ * J2 recibe el mismo diseño, girado). */
+function paintTouchTile() {
+  if (!gamepad) return;
+  const shown = shownPad().touchVisible;
+  $('touch-toggle').setAttribute('aria-pressed', String(shown));
+  if ($('duo-bar')) $('duo-bar').hidden = !(duo && shown);
+}
 $('touch-toggle').addEventListener('click', () => {
-  gamepad.setTouchMode(gamepad.touchVisible ? 'never' : 'always');
+  shownPad().setTouchMode(shownPad().touchVisible ? 'never' : 'always');
   paintTouchTile();
   closeMenu();
 });
 $('touch-config').addEventListener('click', () => {
   closeMenu();
-  if (!gamepad.touchVisible) gamepad.setTouchMode('always');
-  gamepad.startEditing();
+  if (!shownPad().touchVisible) shownPad().setTouchMode('always');
+  shownPad().startEditing();
 });
+
+/* ---- barra central de la pantalla dividida (Select / Start de cada jugador) ----
+ * Cada toque dura al menos 120 ms para que el juego lo lea aunque sea muy breve. */
+for (const button of document.querySelectorAll('.duo-key')) {
+  const slot = button.dataset.player === '1' ? 'bar2' : 'bar1';
+  const action = button.dataset.action;
+  let since = 0;
+  let timer = null;
+  const set = (on) => {
+    inputs[slot] = { ...inputs[slot], [action]: on };
+    button.classList.toggle('pressed', on);
+    sendInput();
+  };
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    if (!running || anyOverlay()) return;
+    clearTimeout(timer);
+    since = performance.now();
+    set(true);
+    if (gamepad.settings.vibration && navigator.vibrate) { try { navigator.vibrate(8); } catch { /* no disponible */ } }
+  });
+  const up = () => {
+    if (!inputs[slot][action]) return;
+    timer = setTimeout(() => set(false), Math.max(0, 120 - (performance.now() - since)));
+  };
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, up);
+  button.addEventListener('contextmenu', (event) => event.preventDefault());
+}
 
 /* ---- guardar / cargar estado ---- */
 const savePanel = document.querySelector('.save-panel');
@@ -344,7 +487,7 @@ setInterval(() => { if (running && $('autosave').checked && !anyOverlay() && has
 const SCREEN_KEY = 'screen.v1';
 const screenDefaults = { x: 0, y: 0, s: 1 };
 const portrait = matchMedia('(orientation: portrait)');
-const screenOrientation = () => (portrait.matches ? 'portrait' : 'landscape');
+const screenOrientation = () => (duo ? 'duo' : portrait.matches ? 'portrait' : 'landscape');
 let screenPlaces = {};
 try { screenPlaces = JSON.parse(recall(SCREEN_KEY)) || {}; } catch { screenPlaces = {}; }
 const clampScreen = ({ x, y, s }) => ({
@@ -399,13 +542,13 @@ const screenEditor = $('screen-editor');
 const screenLayer = $('screen-edit-layer');
 draggablePanel(screenEditor, $('se-handle'));
 function paintScreenTile() {
-  const usable = !document.body.classList.contains('stretched');
+  const usable = duo || !document.body.classList.contains('stretched');
   $('screen-config').disabled = !usable;
-  $('screen-config-note').textContent = usable ? 'Mover y tamaño' : 'Solo en imagen Original';
+  $('screen-config-note').textContent = !usable ? 'Solo en imagen Original' : duo ? 'Las dos pantallas' : 'Mover y tamaño';
 }
 $('screen-config').addEventListener('click', () => {
   closeMenu();
-  gamepad.releaseAll();
+  releaseAll();
   screenEditing = true;
   syncPause();
   document.body.classList.add('screen-editing');
@@ -506,7 +649,7 @@ menu.addEventListener('cancel', (event) => {
 $('restart-ok').addEventListener('click', async () => {
   closeRestart(false);
   closeMenu();
-  gamepad.releaseAll();
+  releaseAll();
   menuButton.disabled = true;
   gameStatus.textContent = 'Reiniciando…';
   try { await engine.reset(); } finally {
@@ -523,6 +666,7 @@ $('fullscreen').addEventListener('click', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
+    if (duo) lockPortrait();
     canvas.focus({ preventScroll: true });
   } catch {
     gameStatus.textContent = 'El navegador no pudo abrir la pantalla completa.';
@@ -530,8 +674,68 @@ $('fullscreen').addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {
   $('fullscreen').querySelector('.tile-label').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
-  setTimeout(gamepad.render, 100);
+  setTimeout(() => { for (const pad of allPads()) pad.render(); }, 100);
 });
+
+/* ---- pantalla dividida para dos jugadores (de Metal Slug Web) ---- */
+const duoBox = $('duo');
+function lockPortrait() {
+  try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch { /* no disponible */ }
+}
+function deviceAngle() {
+  const angle = screen.orientation ? screen.orientation.angle : Number(window.orientation) || 0;
+  return ((angle % 360) + 360) % 360;
+}
+/* Si el aparato gira igualmente (sin bloqueo de orientación, p. ej. iPhone),
+ * #duo gira al revés para quedarse quieto en las manos de los jugadores. */
+function fitDuo() {
+  if (!duo) return;
+  const angle = deviceAngle();
+  const turned = innerWidth > innerHeight && (angle === 90 || angle === 270);
+  duoRotation = turned ? (angle === 90 ? -90 : 90) : 0;
+  Object.assign(duoBox.style, turned ? {
+    inset: 'auto', width: innerHeight + 'px', height: innerWidth + 'px',
+    left: (innerWidth - innerHeight) / 2 + 'px', top: (innerHeight - innerWidth) / 2 + 'px',
+    transform: `rotate(${duoRotation}deg)`,
+  } : { inset: '', width: '', height: '', left: '', top: '', transform: '' });
+  for (const pad of duoPads) pad.render();
+}
+for (const type of ['resize', 'orientationchange']) {
+  window.addEventListener(type, () => { fitDuo(); setTimeout(fitDuo, 300); });
+}
+screen.orientation?.addEventListener?.('change', () => { fitDuo(); setTimeout(fitDuo, 300); });
+/* Cada fotograma del canvas del motor se copia a las dos mitades.
+ * CLAUDE: si el motor dibuja con WebGL, crea su contexto con
+ * preserveDrawingBuffer: true (o la copia saldrá en negro). Si el motor ya
+ * entrega los píxeles (Metal Slug: engine.duoFrame), puedes dibujar ahí
+ * directamente y quitar este bucle. */
+const duoCanvases = duoBox ? [$('duo-canvas-1'), $('duo-canvas-2')] : [];
+function copyDuo() {
+  if (!duo) return;
+  requestAnimationFrame(copyDuo);
+  if (!canvas.width || !canvas.height) return;
+  for (const target of duoCanvases) {
+    if (target.width !== canvas.width || target.height !== canvas.height) {
+      target.width = canvas.width;
+      target.height = canvas.height;
+    }
+    const context = target.getContext('2d', { alpha: false });
+    context.imageSmoothingEnabled = false;
+    context.drawImage(canvas, 0, 0);
+  }
+}
+function startDuo() {
+  duo = true;
+  document.body.classList.add('duo-playing');
+  duoBox.hidden = false;
+  gamepad.setTouchHidden(true);   // el táctil de J1 pasa a su mitad
+  gamepad.setPadIndex(0);         // y el mando físico 2 es de J2
+  for (const pad of duoPads) pad.setActive(true);
+  fitDuo();
+  applyScreen();
+  paintTouchTile();
+  copyDuo();
+}
 
 /* ---- sin zoom de página (era fácil activarlo sin querer) ---- */
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -565,6 +769,11 @@ window.addEventListener('appinstalled', () => { installPrompt = undefined; insta
 /* ---- JUGAR ---- */
 play.addEventListener('click', async () => {
   const options = collectOptions();
+  const twoPlayers = !!(duoBox && options.splitScreen);
+  // En móvil, la pantalla dividida va a pantalla completa y en vertical.
+  if (twoPlayers && matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled) {
+    try { await document.documentElement.requestFullscreen(); lockPortrait(); } catch { /* sigue sin ella */ }
+  }
   $('launcher').hidden = true;
   $('arcade').hidden = false;
   document.body.classList.add('playing');
@@ -574,6 +783,7 @@ play.addEventListener('click', async () => {
     await engine.start(options, canvas);
     running = true;
     gamepad.setActive(true);
+    if (twoPlayers) startDuo();
     paintTouchTile();
     menuButton.disabled = false;
     gameStatus.textContent = '';

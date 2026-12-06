@@ -8,7 +8,7 @@ const CACHE = 'webport-1';
 const ASSETS = [
   './', './index.html', './launcher.css', './launcher.js', './adapter.js', './manifest.webmanifest',
   './gamepad/gamepad.css', './gamepad/gamepad.js', './gamepad/gamepad-config.js',
-  './assets/player1.svg', './assets/player2.svg', './assets/logo.svg',
+  './assets/player1.svg', './assets/player2.svg', './assets/logo.svg', './assets/frame.png', './assets/bg-pattern.svg',
   './pwa-180.png', './pwa-192.png', './pwa-512.png', './pwa-maskable.png',
 ];
 const PREFIX = CACHE.replace(/\d+$/, '');
